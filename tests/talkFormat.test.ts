@@ -23,6 +23,24 @@ test("parseTagged keeps a real correction and ignores markdown bold", () => {
   assert.equal(p.fix, "It's 'un café', not 'una café'. You'll get it!");
 });
 
+test("parseTagged handles a reply that leaves out the ES: label", () => {
+  const p = parseTagged("¡Excelente! Camarero es un buen trabajo.\nEN: Great! Being a waiter is a good job.\nFIX: none");
+  assert.equal(p.es, "¡Excelente! Camarero es un buen trabajo.");
+  assert.equal(p.en, "Great! Being a waiter is a good job.");
+  assert.equal(p.fix, null);
+  assert.equal(p.esDone, true);
+  assert.deepEqual(finalizeReply("Muy bien.\nEN: Very good.\nFIX: Say 'estoy', not 'está'."), {
+    reply_es: "Muy bien.",
+    reply_en: "Very good.",
+    correction: "Say 'estoy', not 'está'.",
+  });
+});
+
+test("parseTagged shows nothing while the ES: label is still arriving", () => {
+  for (const partial of ["", "E", "ES", "ES:", " es: "]) assert.equal(parseTagged(partial).es, "", JSON.stringify(partial));
+  assert.equal(parseTagged("ES: Ho").es, "Ho");
+});
+
 test("finalizeReply handles tagged, JSON and untagged replies", () => {
   assert.deepEqual(finalizeReply("ES: Hola.\nEN: Hi.\nFIX: none"), { reply_es: "Hola.", reply_en: "Hi.", correction: null });
   assert.deepEqual(finalizeReply('{"reply_es":"Hola","reply_en":"Hi","correction":null}'), {

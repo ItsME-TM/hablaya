@@ -1,15 +1,20 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { SCENARIOS, TUTOR } from "@/data/lessons";
+import { SCENARIOS, SCENARIO_GROUPS, TUTOR } from "@/data/lessons";
 import { speak, speakQueued, stopSpeaking, useSpeechInput } from "@/lib/speech";
 import { localDay } from "@/lib/progress";
 import { looksLikeJson, parseTagged, takeSentences, type TalkReply } from "@/lib/talkFormat";
+import { TALK_LEVEL_NAMES, recentPerformance, type TalkLevel } from "@/lib/talkLevel";
 import { Lola } from "@/components/Lola";
 import { MicFeedback } from "@/components/MicFeedback";
 
 type Turn = { role: "user" | "assistant"; content: string; en?: string; correction?: string | null; streaming?: boolean };
-type StreamEvent = { t: "d"; v: string } | ({ t: "done" } & TalkReply) | { t: "error"; error: string };
+type StreamEvent =
+  | { t: "d"; v: string }
+  | { t: "reset" }
+  | ({ t: "done"; level?: TalkLevel } & TalkReply)
+  | { t: "error"; error: string };
 
 /** Said while the AI is still thinking in Talking mode, so the silence never feels dead. */
 const FILLERS = ["Mmm…", "A ver…", "Bueno…", "Déjame pensar…"];
@@ -23,6 +28,7 @@ export default function TalkPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showEn, setShowEn] = useState(false);
+  const [talkLevel, setTalkLevel] = useState<TalkLevel | null>(null);
   // Talking mode: hands-free loop. Tutor speaks, then the mic opens by itself.
   const [talkMode, setTalkMode] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -32,7 +38,9 @@ export default function TalkPage() {
   const bottom = useRef<HTMLDivElement>(null);
   const { listen, stop, state, error: micError, mode, interim, level } = useSpeechInput();
 
-  useEffect(() => bottom.current?.scrollIntoView({ behavior: "smooth" }), [turns, busy]);
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: "smooth" });
+  }, [turns, busy]);
 
   /** One hands-free turn: listen, then send. Silence pauses the loop until the mic is tapped. */
   async function listenAndSend(history: Turn[], scenario: string) {
@@ -94,6 +102,8 @@ export default function TalkPage() {
           conversationId: conv,
           scenarioId: scenario,
           day: localDay(),
+          // How the last few answers went, so Lola can make it easier or harder.
+          ...recentPerformance(nextTurns),
           // The opening message asks the tutor to start the scene.
           messages: nextTurns.length
             ? nextTurns.map(({ role, content }) => ({ role, content }))
@@ -126,8 +136,17 @@ export default function TalkPage() {
           if (!line.trim()) continue;
           const event = JSON.parse(line) as StreamEvent;
           if (event.t === "error") throw new Error(event.error);
+          if (event.t === "reset") {
+            // The server's stream broke; a complete reply follows. Drop the half-written one.
+            full = "";
+            spokenUpTo = 0;
+            gotText = false;
+            setTurns(nextTurns);
+            continue;
+          }
           if (event.t === "done") {
             final = { reply_es: event.reply_es, reply_en: event.reply_en, correction: event.correction };
+            if (event.level) setTalkLevel(event.level);
             continue;
           }
           full += event.v;
@@ -169,6 +188,7 @@ export default function TalkPage() {
     conversationId.current = crypto.randomUUID();
     setScenarioId(id);
     setTurns([]);
+    setTalkLevel(null);
     send("", [], id);
   }
 
@@ -192,15 +212,23 @@ export default function TalkPage() {
           <Lola mood="smug" size={56} />
           <p className="text-sm">&ldquo;Pick a scene. I promise to only laugh a little.&rdquo;</p>
         </div>
-        <ul className="mt-4 grid gap-3">
-          {SCENARIOS.map((s) => (
-            <li key={s.id}>
-              <button onClick={() => start(s.id)} className="card w-full p-5 text-left font-semibold">
-                {s.title}
-              </button>
-            </li>
-          ))}
-        </ul>
+        {SCENARIO_GROUPS.map((group) => (
+          <section key={group} className="mt-5">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-muted">{group}</h2>
+            <ul className="mt-2 grid grid-cols-2 gap-3">
+              {SCENARIOS.filter((s) => s.group === group).map((s) => (
+                <li key={s.id}>
+                  <button onClick={() => start(s.id)} className="card flex h-full w-full flex-col gap-1 p-4 text-left">
+                    <span className="text-2xl" aria-hidden>
+                      {s.emoji}
+                    </span>
+                    <span className="text-sm font-semibold leading-snug">{s.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
         <p className="mt-4 text-xs text-muted">Uses the free AI quota, so each reply counts toward the daily limit.</p>
       </div>
     );
@@ -216,7 +244,16 @@ export default function TalkPage() {
         <button onClick={end} className="text-muted">
           ← End
         </button>
-        <p className="font-semibold">{scenario.title}</p>
+        <div className="text-center">
+          <p className="font-semibold">
+            {scenario.emoji} {scenario.title}
+          </p>
+          {talkLevel && (
+            <p className="text-xs text-muted">
+              Level {talkLevel} · {TALK_LEVEL_NAMES[talkLevel]}
+            </p>
+          )}
+        </div>
         <button onClick={() => setShowEn((v) => !v)} className="text-sm text-terra">
           {showEn ? "Hide EN" : "Show EN"}
         </button>
@@ -283,7 +320,16 @@ export default function TalkPage() {
             <MicFeedback listening={listening} mode={mode} interim={interim} level={level} />
           </div>
         )}
-        {error && <p className="text-sm text-terra">{error}</p>}
+        {error && (
+          <div className="flex items-center gap-3 text-sm">
+            <p className="text-terra">{error}</p>
+            {!busy && (
+              <button onClick={() => send("", turns, scenarioId)} className="rounded-full border border-line px-3 py-1 font-semibold">
+                Try again
+              </button>
+            )}
+          </div>
+        )}
         <div ref={bottom} />
       </div>
 

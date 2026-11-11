@@ -35,12 +35,27 @@ function pickVoice(): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
   if (cachedVoice) return cachedVoice;
   const lang = getPrefs().lang;
-  const voices = window.speechSynthesis.getVoices();
-  cachedVoice =
-    voices.find((v) => v.lang === lang) ||
-    voices.find((v) => v.lang.startsWith("es")) ||
-    null;
+  const spanish = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("es"));
+  cachedVoice = spanish.sort((a, b) => voiceScore(b, lang) - voiceScore(a, lang))[0] ?? null;
   return cachedVoice;
+}
+
+// Profe Lola is a woman, so prefer the female Spanish voices that ship with Windows, Apple, Android and Chrome.
+// (Browsers don't say whether a voice is male or female; the name is the only clue.)
+const FEMALE_VOICES =
+  /paulina|m[oó]nica|sabina|dalia|elvira|helena|laura|marisol|ang[eé]lica|francisca|isabela|soledad|paloma|ximena|elena|luciana|camila|catalina|valentina|renata|larissa|beatriz|nuria|carlota|female|mujer|google espa[nñ]ol/i;
+const MALE_VOICES = /ra[uú]l|jorge|pablo|diego|juan|carlos|[aá]lvaro|enrique|miguel|andr[eé]s|tom[aá]s|gerardo|\bmale\b|hombre/i;
+const LATIN_AMERICAN = /^es-(mx|us|419|co|ar|cl|pe)/i;
+
+/** Higher is better: a woman's voice first, then natural-sounding ones, then the closest Spanish variety. */
+function voiceScore(v: SpeechSynthesisVoice, lang: string): number {
+  let score = 0;
+  if (FEMALE_VOICES.test(v.name)) score += 10;
+  if (MALE_VOICES.test(v.name)) score -= 10;
+  if (/natural|neural|enhanced|premium|online/i.test(v.name)) score += 3;
+  if (v.lang.toLowerCase() === lang.toLowerCase()) score += 4;
+  else if (LATIN_AMERICAN.test(lang) && LATIN_AMERICAN.test(v.lang)) score += 2;
+  return score;
 }
 
 // Warm up voices early: browsers load them lazily, which makes the first phrase slow or use the wrong voice.
@@ -123,6 +138,12 @@ export function isIosStandalone(): boolean {
 
 export type ListenState = "idle" | "listening" | "processing" | "error";
 
+/** Browser recognition: stop after this much quiet once the learner has said something… */
+const END_OF_SPEECH_MS = 1800;
+/** …or after this long if they haven't said anything at all, and never listen longer than MAX_LISTEN_MS. */
+const NO_SPEECH_MS = 8000;
+const MAX_LISTEN_MS = 30_000;
+
 export function useSpeechInput() {
   const [state, setState] = useState<ListenState>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -158,8 +179,18 @@ export function useSpeechInput() {
         rec.lang = getPrefs().lang;
         rec.interimResults = true;
         rec.maxAlternatives = 1;
-        rec.continuous = false;
+        // Keep listening through short pauses (learners pause mid-sentence); we stop it ourselves after
+        // a real silence. Android Chrome repeats words in continuous mode, so it keeps the old behaviour.
+        const keepGoing = !/android/i.test(navigator.userAgent);
+        rec.continuous = keepGoing;
         let text = "";
+        let silence: ReturnType<typeof setTimeout> | undefined;
+        const stopAfter = (ms: number) => {
+          clearTimeout(silence);
+          silence = setTimeout(() => rec.stop(), ms);
+        };
+        const maxTimer = setTimeout(() => rec.stop(), MAX_LISTEN_MS);
+        if (keepGoing) stopAfter(NO_SPEECH_MS);
         rec.onresult = (e) => {
           // With interim results on, each event holds everything heard so far.
           text = Array.from(e.results)
@@ -168,11 +199,14 @@ export function useSpeechInput() {
             .replace(/\s+/g, " ")
             .trim();
           setInterim(text);
+          if (keepGoing) stopAfter(END_OF_SPEECH_MS);
         };
         rec.onerror = (e) => {
           if (e.error !== "no-speech" && e.error !== "aborted") setError(`Mic error: ${e.error}`);
         };
         rec.onend = () => {
+          clearTimeout(silence);
+          clearTimeout(maxTimer);
           setState("idle");
           resolve(text);
         };

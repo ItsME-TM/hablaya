@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/supabase/server";
-import { chatStream } from "@/lib/openrouter";
+import { aiErrorMessage, chat, chatStream } from "@/lib/openrouter";
 import { SCENARIOS, TUTOR } from "@/data/lessons";
 import { XP } from "@/lib/progress";
 import { awardBadges, recordActivity, safeDay } from "@/lib/awards";
-import { isUuid, readJson } from "@/lib/validate";
+import { int, isUuid, readJson } from "@/lib/validate";
 import { TALK_FORMAT_INSTRUCTIONS, finalizeReply, type TalkReply } from "@/lib/talkFormat";
+import { adjustLevel, baseTalkLevel, levelRules } from "@/lib/talkLevel";
 
 type Turn = { role: "user" | "assistant"; content: string };
+
+const START = "(Start the conversation with a greeting.)";
 
 /** Keeps only well-formed turns, trimmed to a sane length (they go straight into the AI prompt). */
 function cleanTurns(v: unknown): Turn[] {
@@ -21,11 +24,26 @@ function cleanTurns(v: unknown): Turn[] {
 }
 
 /**
+ * Many free models only accept conversations that start with a user turn and alternate roles,
+ * so add the hidden opening turn back and merge back-to-back turns from the same side.
+ */
+function alternate(turns: Turn[]): Turn[] {
+  const out: Turn[] = turns[0]?.role === "user" ? [] : [{ role: "user", content: START }];
+  for (const t of turns) {
+    const prev = out[out.length - 1];
+    if (prev && prev.role === t.role) prev.content += `\n${t.content}`;
+    else out.push({ ...t });
+  }
+  return out;
+}
+
+/**
  * Talk with Profe Lola. Streams the reply as newline-delimited JSON so the browser can show and speak it
  * while it's being written:
  *   {"t":"d","v":"<text piece>"}   …repeated
- *   {"t":"done","reply_es":…,"reply_en":…,"correction":…}   once the reply is complete and saved
- *   {"t":"error","error":"…"}      if the AI stops halfway
+ *   {"t":"reset"}                  the stream broke: forget the text so far, a full reply follows in "done"
+ *   {"t":"done","reply_es":…,"reply_en":…,"correction":…,"level":1-5}   once the reply is complete
+ *   {"t":"error","error":"…"}      if no reply could be produced
  * Errors before streaming starts (quota, bad request) are normal JSON responses with an error status.
  */
 export async function POST(req: Request) {
@@ -41,36 +59,40 @@ export async function POST(req: Request) {
   const day = safeDay(body.day);
   const userId = user.id;
 
-  // Personalise: pass the learner's weakest words so the AI works them in.
-  const [{ data: weak }, { data: profile }] = await Promise.all([
+  // Personalise: weakest words to work in, and how hard to talk (overall progress + this conversation so far).
+  const [{ data: weak }, { data: profile }, { count: wordsLearned }, { count: conversations }] = await Promise.all([
     supabase.from("user_words").select("term").eq("user_id", user.id).order("times_wrong", { ascending: false }).limit(8),
     supabase.from("profiles").select("sass").eq("id", user.id).maybeSingle(),
+    supabase.from("user_words").select("*", { count: "exact", head: true }).gte("times_correct", 1),
+    supabase.from("conversations").select("*", { count: "exact", head: true }),
   ]);
   const weakList = (weak ?? []).map((w) => w.term).join(", ") || "none yet";
   const mild = profile?.sass === "mild";
+  const recent = { mistakes: int(body.mistakes, 0, 3, 0), clean: int(body.clean, 0, 3, 0) };
+  const level = adjustLevel(baseTalkLevel(wordsLearned ?? 0, conversations ?? 0), recent);
 
   const system = `${TUTOR.persona}
 
 Scene: ${scenario.prompt} Play that role, but keep ${TUTOR.name}'s personality.${mild ? " The learner chose MILD mode: keep teasing very light and extra encouraging." : ""}
-You are helping a beginner (CEFR A1) practise SPEAKING Spanish. Rules:
-- Reply in short, simple Latin American Spanish (max 2 sentences), then ask one easy question to keep talking. A little sass in Spanish is welcome if it stays simple.
+You are helping a learner practise SPEAKING Spanish. Their level is ${level} of 5:
+${levelRules(level)}
+Always:
+- Use Latin American Spanish, stay in the scene and end with a question to keep talking. A little sass in Spanish is welcome if it matches their level.
 - If the learner's last message has a mistake, give a one-line correction in English in your voice: a playful jab, the fix, and a hopeful nudge. Otherwise none.
 - When natural, reuse these words the learner struggles with: ${weakList}.
-- Their messages come from speech recognition, so ignore missing accents and punctuation.
+- Their messages come from speech recognition: ignore missing accents and punctuation, and if a word looks garbled, guess what they meant and carry on.
 ${TALK_FORMAT_INSTRUCTIONS}`;
+  const messages = [{ role: "system" as const, content: system }, ...alternate(history)];
 
-  let upstream: ReadableStream<string>;
+  // Start streaming. Quota / busy / blocked errors end the turn right away (asking again would only burn
+  // quota); anything else falls through to the one non-streaming try below.
+  let upstream: ReadableStream<string> | null = null;
   try {
-    upstream = await chatStream([{ role: "system", content: system }, ...history]);
+    upstream = await chatStream(messages);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "AI error";
-    if (msg === "RATE_LIMIT") {
-      return NextResponse.json(
-        { error: "The free AI quota is used up for now. Drills and review still work — try conversation later." },
-        { status: 429 },
-      );
-    }
-    return NextResponse.json({ error: "The AI didn't answer. Try again in a moment." }, { status: 502 });
+    const known = aiErrorMessage(err);
+    if (known) return NextResponse.json({ error: known.error }, { status: known.status });
+    console.error("[chat] stream did not start:", err);
   }
 
   async function save(reply: TalkReply) {
@@ -96,19 +118,36 @@ ${TALK_FORMAT_INSTRUCTIONS}`;
       const send = (event: object) => controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
       let full = "";
       try {
-        const reader = upstream.getReader();
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          full += value;
-          send({ t: "d", v: value });
+        if (upstream) {
+          try {
+            const reader = upstream.getReader();
+            for (;;) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              full += value;
+              send({ t: "d", v: value });
+            }
+          } catch (err) {
+            console.error("[chat] stream broke:", err);
+            if (full) send({ t: "reset" }); // the browser drops the half reply; the fallback sends a whole one
+            full = "";
+          }
         }
+        // No (usable) streamed reply: one more try without streaming (the free router usually picks a
+        // different model). At most 2 AI requests per turn, so failures can't eat the quota.
+        if (!full.trim()) full = await chat(messages, { maxTokens: 2000, timeoutMs: 20_000, fast: true, attempts: 1 });
+
         const reply = finalizeReply(full);
         if (!reply.reply_es) throw new Error("Empty reply");
-        await save(reply);
-        send({ t: "done", ...reply });
-      } catch {
-        send({ t: "error", error: "Lola lost her train of thought. Try again." });
+        try {
+          await save(reply);
+        } catch (err) {
+          console.error("[chat] saving the conversation failed:", err); // the learner still gets the reply
+        }
+        send({ t: "done", ...reply, level });
+      } catch (err) {
+        console.error("[chat] no reply:", err);
+        send({ t: "error", error: aiErrorMessage(err)?.error ?? "Lola lost her train of thought. Try again." });
       }
       controller.close();
     },

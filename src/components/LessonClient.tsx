@@ -2,9 +2,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import { ALL_ITEMS, type Lesson } from "@/data/lessons";
+import { poolFor, type Lesson } from "@/data/lessons";
 import { getLesson } from "@/lib/lessonSource";
-import { buildLessonExercises, type Exercise } from "@/lib/exercises";
+import { buildLessonExercises, lessonMode, type Exercise } from "@/lib/exercises";
 import { currentHearts } from "@/lib/progress";
 import type { Sass } from "@/lib/lola";
 import { Drill } from "@/components/Drill";
@@ -15,13 +15,18 @@ type Me = { hearts: number; heartsNextAt: number | null; sass: Sass; crowns: num
 /**
  * Runs a lesson on a static page. Starter lessons arrive with the page (pre-built, served instantly);
  * AI lessons, hearts, sass and crowns are loaded here in parallel with the user's own session.
- * The lesson starts as soon as its phrases are ready; hearts update the moment they arrive.
+ * The lesson starts as soon as its phrases and crown level are ready; hearts update the moment they arrive.
+ * The crown level decides how hard the exercises are (see buildLessonExercises).
  */
+const MODE_LABEL = { learn: "", practice: " · Practice", challenge: " · Challenge" } as const;
+
 export function LessonClient({ slug, starter }: { slug: string; starter: Lesson | null }) {
   const [lesson, setLesson] = useState<Lesson | null>(starter);
   const [missing, setMissing] = useState(false);
   const [exercises, setExercises] = useState<Exercise[] | null>(null);
   const [me, setMe] = useState<Me | null>(null);
+  // Times this lesson was completed; null until known.
+  const [crowns, setCrowns] = useState<number | null>(null);
 
   useEffect(() => {
     const supabase = createClient();
@@ -39,22 +44,28 @@ export function LessonClient({ slug, starter }: { slug: string; starter: Lesson 
       supabase.from("profiles").select("hearts, hearts_at, sass").maybeSingle(),
       supabase.from("lesson_progress").select("crowns").eq("lesson_slug", slug).maybeSingle(),
     ]).then(([{ data: p }, { data: lp }]) => {
-      if (cancelled || !p) return;
+      if (cancelled) return;
+      setCrowns(lp?.crowns ?? 0);
+      if (!p) return;
       const h = currentHearts(p.hearts, p.hearts_at);
       setMe({ hearts: h.hearts, heartsNextAt: h.nextAt, sass: (p.sass as Sass) ?? "spicy", crowns: lp?.crowns ?? 0 });
     });
 
+    // Never keep the learner waiting on a slow connection: start as a first-time lesson.
+    const giveUp = setTimeout(() => !cancelled && setCrowns((c) => c ?? 0), 2500);
+
     return () => {
       cancelled = true;
+      clearTimeout(giveUp);
     };
   }, [slug, starter]);
 
   // Shuffled exercises are built in the browser, after mount, so the static HTML is the same for everyone.
   useEffect(() => {
-    if (!lesson) return;
+    if (!lesson || crowns === null) return;
     const items = lesson.items.map((i) => ({ ...i, lessonSlug: lesson.slug }));
-    setExercises(buildLessonExercises(items, [...items, ...ALL_ITEMS]));
-  }, [lesson]);
+    setExercises(buildLessonExercises(items, [...items, ...poolFor(lesson.slug)], crowns));
+  }, [lesson, crowns]);
 
   if (missing) {
     return (
@@ -74,7 +85,7 @@ export function LessonClient({ slug, starter }: { slug: string; starter: Lesson 
       exercises={exercises}
       practice="learn"
       slug={lesson.slug}
-      title={`${lesson.emoji} ${lesson.title}`}
+      title={`${lesson.emoji} ${lesson.title}${MODE_LABEL[lessonMode(crowns ?? 0)]}`}
       hearts={me?.hearts}
       heartsNextAt={me?.heartsNextAt ?? null}
       sass={me?.sass ?? "spicy"}

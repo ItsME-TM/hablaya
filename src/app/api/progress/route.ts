@@ -4,7 +4,7 @@ import { PASS_SCORE } from "@/lib/score";
 import { XP } from "@/lib/progress";
 import { checkBadges, recordActivity, safeDay } from "@/lib/awards";
 import { getLesson } from "@/lib/lessonSource";
-import { LESSONS } from "@/data/lessons";
+import { LESSONS, UNITS } from "@/data/lessons";
 import { STORIES } from "@/data/stories";
 import { int, oneOf, readJson, str } from "@/lib/validate";
 
@@ -73,15 +73,18 @@ export async function POST(req: Request) {
     xp = XP.reviewBonus;
     await supabase.rpc("change_hearts", { p_delta: 1 }); // reviewing earns a heart back
   } else {
-    // Placement: only lessons whose questions were really answered correctly count as done.
+    // Placement: one question per unit ("unit:<index>"). Units count as done in path order, up to the
+    // first one that wasn't claimed or whose question wasn't really answered correctly.
     xp = XP.placementBonus;
     extra.push("placement");
     const claimed = new Set(Array.isArray(body.passedSlugs) ? body.passedSlugs.filter((s): s is string => typeof s === "string") : []);
     const passedTargets = new Set(attempts.filter((a) => a.score >= PASS_SCORE).map((a) => a.target));
-    for (const lesson of LESSONS) {
-      if (!claimed.has(lesson.slug)) continue;
-      const right = lesson.items.filter((i) => passedTargets.has(i.es)).length;
-      if (right >= Math.min(2, lesson.items.length)) await addCrown(supabase, lesson.slug, 100, true);
+    for (let i = 0; i < UNITS.length; i++) {
+      if (!claimed.has(`unit:${i}`)) break;
+      const slugs = UNITS[i].slugs;
+      const right = LESSONS.filter((l) => slugs.includes(l.slug)).some((l) => l.items.some((it) => passedTargets.has(it.es)));
+      if (!right) break;
+      await Promise.all(slugs.map((s) => addCrown(supabase, s, 100, true)));
     }
   }
 

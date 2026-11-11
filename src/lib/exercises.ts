@@ -33,13 +33,27 @@ function choose(item: DrillItem, pool: DrillItem[]): Exercise {
   return { id: nextId(), kind: "choose", item, options: shuffle([item.es, ...others]) };
 }
 
-function tiles(item: DrillItem, pool: DrillItem[]): Exercise {
+function tiles(item: DrillItem, pool: DrillItem[], hard = false): Exercise {
   const words = phraseWords(item.es);
   const own = new Set(words.map((w) => w.toLowerCase()));
   const extra = shuffle(pool.flatMap((p) => phraseWords(p.es)).filter((w) => !own.has(w.toLowerCase())));
-  const distractors = [...new Set(extra)].slice(0, Math.min(3, Math.max(2, 6 - words.length)));
+  const distractors = [...new Set(extra)].slice(0, hard ? 5 : Math.min(3, Math.max(2, 6 - words.length)));
   return { id: nextId(), kind: "tiles", item, tiles: shuffle([...words, ...distractors]) };
 }
+
+/** Recall with no multiple choice: say it from memory, write what you hear, or build it from many tiles. */
+function recall(item: DrillItem, pool: DrillItem[]): Exercise {
+  const kinds: Exercise["kind"][] = ["speak", "speak", "listen"];
+  if (phraseWords(item.es).length >= 2) kinds.push("tiles");
+  const kind = pick(kinds);
+  if (kind === "tiles") return tiles(item, pool, true);
+  if (kind === "listen") return { id: nextId(), kind: "listen", item };
+  return { id: nextId(), kind: "speak", item, intro: false };
+}
+
+/** How a lesson is practised at each crown level. */
+export type LessonMode = "learn" | "practice" | "challenge";
+export const lessonMode = (crowns: number): LessonMode => (crowns <= 0 ? "learn" : crowns < 3 ? "practice" : "challenge");
 
 /** A random practice exercise for an item the learner has already met. */
 function quiz(item: DrillItem, pool: DrillItem[], allowSpeak: boolean): Exercise {
@@ -54,11 +68,20 @@ function quiz(item: DrillItem, pool: DrillItem[], allowSpeak: boolean): Exercise
 }
 
 /**
- * Lesson: introduce each phrase by speaking it, mix in a quiz after every two phrases,
- * and finish with a match-the-pairs round.
+ * Lesson. It gets harder each time the learner comes back (crowns = times completed):
+ * - learn (0 crowns): introduce each phrase by speaking it, mix in a quiz after every two phrases;
+ * - practice (1–2): no introductions, a random exercise per phrase in shuffled order;
+ * - challenge (3+): recall only (speak from memory, listening, many tiles), no multiple choice.
+ * Every mode finishes with a match-the-pairs round.
  */
-export function buildLessonExercises(items: DrillItem[], pool: DrillItem[]): Exercise[] {
+export function buildLessonExercises(items: DrillItem[], pool: DrillItem[], crowns = 0): Exercise[] {
   const all = pool.length >= 4 ? pool : [...pool, ...items];
+  const mode = lessonMode(crowns);
+  if (mode !== "learn") {
+    const out = shuffle(items).map((item) => (mode === "challenge" ? recall(item, all) : quiz(item, all, true)));
+    if (items.length >= 3) out.push({ id: nextId(), kind: "match", pairs: shuffle(items).slice(0, 5) });
+    return out;
+  }
   const out: Exercise[] = [];
   items.forEach((item, i) => {
     out.push({ id: nextId(), kind: "speak", item, intro: true });
@@ -76,14 +99,22 @@ export function buildReviewExercises(items: DrillItem[], pool: DrillItem[]): Exe
   return out;
 }
 
-/** Placement: two recognition questions per lesson, in path order. */
-export function buildPlacementExercises(lessons: { slug: string; items: DrillItem[] }[], pool: DrillItem[]): Exercise[] {
-  return lessons.flatMap((l) =>
-    shuffle(l.items)
-      .slice(0, 2)
+/**
+ * Placement: `perGroup` recognition questions per group (a lesson or a whole unit), in path order.
+ * A group can bring its own pool so the wrong answers match its level.
+ */
+export function buildPlacementExercises(
+  groups: { slug: string; items: DrillItem[]; pool?: DrillItem[] }[],
+  pool: DrillItem[],
+  perGroup = 2,
+): Exercise[] {
+  return groups.flatMap((g) =>
+    shuffle(g.items)
+      .slice(0, perGroup)
       .map((it) => {
-        const item = { ...it, lessonSlug: l.slug };
-        return phraseWords(item.es).length >= 2 && Math.random() < 0.5 ? tiles(item, pool) : choose(item, pool);
+        const item = { ...it, lessonSlug: g.slug };
+        const from = g.pool ?? pool;
+        return phraseWords(item.es).length >= 2 && Math.random() < 0.5 ? tiles(item, from) : choose(item, from);
       }),
   );
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/supabase/server";
-import { chat, extractJson } from "@/lib/openrouter";
+import { aiErrorMessage, chat, extractJson } from "@/lib/openrouter";
 import { awardBadges } from "@/lib/awards";
 import { readJson } from "@/lib/validate";
 
@@ -30,8 +30,8 @@ Respond ONLY with JSON: {"title": string (English, max 4 words), "emoji": string
     );
     lesson = extractJson<Generated>(text);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "";
-    if (msg === "RATE_LIMIT") return NextResponse.json({ error: "The free AI quota is used up for now. Try later." }, { status: 429 });
+    const known = aiErrorMessage(err);
+    if (known) return NextResponse.json({ error: known.error }, { status: known.status });
     return NextResponse.json({ error: "Lola didn't answer. Try again in a moment." }, { status: 502 });
   }
 

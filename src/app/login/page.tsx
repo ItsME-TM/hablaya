@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -11,6 +12,13 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     const supabase = createClient();
+    // Temporary: password sign-in skips the magic-link email (Supabase's built-in mailer is rate-limited).
+    if (password) {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) setError(error.message);
+      else window.location.assign("/");
+      return;
+    }
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
@@ -40,7 +48,17 @@ export default function LoginPage() {
             placeholder="you@example.com"
             className="rounded-2xl border border-line bg-card px-4 py-3.5 outline-none focus:border-terra"
           />
-          <button className="rounded-2xl bg-terra py-3.5 font-semibold text-white">Email me a sign-in link</button>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Password (optional)"
+            autoComplete="current-password"
+            className="rounded-2xl border border-line bg-card px-4 py-3.5 outline-none focus:border-terra"
+          />
+          <button className="rounded-2xl bg-terra py-3.5 font-semibold text-white">
+            {password ? "Sign in" : "Email me a sign-in link"}
+          </button>
           {error && <p className="text-sm text-terra">{error}</p>}
         </form>
       )}
