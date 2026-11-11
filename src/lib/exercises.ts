@@ -9,7 +9,7 @@ export type Exercise =
   | { id: string; kind: "listen"; item: DrillItem }
   | { id: string; kind: "match"; pairs: DrillItem[] };
 
-function shuffle<T>(arr: T[]): T[] {
+export function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -18,7 +18,7 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
-const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
+export const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
 
 /** Words of a phrase without Spanish punctuation, for word tiles. */
 export function phraseWords(es: string): string[] {

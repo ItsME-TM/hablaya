@@ -24,7 +24,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body className="font-sans antialiased" suppressHydrationWarning>
-        <main className="mx-auto max-w-md px-4 pt-4">{children}</main>
+        {/* Phones: one narrow column. md+: room for the sidebar, wider content (see .app-main in globals.css). */}
+        <main className="app-main">
+          <div className="mx-auto w-full max-w-md md:max-w-2xl lg:max-w-3xl">{children}</div>
+        </main>
         <InstallHint />
         <Nav />
         <RegisterSW />

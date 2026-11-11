@@ -9,6 +9,7 @@ export const XP = {
   storyBonus: 15,
   placementBonus: 10,
   talkTurn: 5,
+  gameBonus: 5,
 };
 
 export const DAILY_GOALS = [

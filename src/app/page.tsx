@@ -60,35 +60,38 @@ export default async function Home() {
         </div>
       </header>
 
-      {/* Daily goal + level */}
-      <section className="card mt-5 flex items-center gap-4 p-4">
-        <GoalRing value={todayXp} goal={goal} />
-        <div className="flex-1">
-          <p className="font-semibold">{todayXp >= goal ? "Daily goal done! 🎉" : "Daily goal"}</p>
-          <p className="text-sm text-muted">
-            <CountUp value={Math.min(todayXp, goal)} /> / {goal} XP today
-          </p>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
-            <div className="h-full rounded-full bg-saffron transition-all duration-700" style={{ width: `${lvl.pct}%` }} />
+      {/* Daily goal + main call to action: stacked on phones, side by side on wider screens. */}
+      <div className="md:mt-5 md:grid md:grid-cols-2 md:gap-4">
+        {/* Daily goal + level */}
+        <section className="card mt-5 flex items-center gap-4 p-4 md:mt-0">
+          <GoalRing value={todayXp} goal={goal} />
+          <div className="flex-1">
+            <p className="font-semibold">{todayXp >= goal ? "Daily goal done! 🎉" : "Daily goal"}</p>
+            <p className="text-sm text-muted">
+              <CountUp value={Math.min(todayXp, goal)} /> / {goal} XP today
+            </p>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
+              <div className="h-full rounded-full bg-saffron transition-all duration-700" style={{ width: `${lvl.pct}%` }} />
+            </div>
+            <p className="mt-1 text-xs text-muted">
+              {lvl.into} / {lvl.needed} XP to level {lvl.level + 1}
+            </p>
           </div>
-          <p className="mt-1 text-xs text-muted">
-            {lvl.into} / {lvl.needed} XP to level {lvl.level + 1}
-          </p>
-        </div>
-      </section>
+        </section>
 
-      {/* Main call to action */}
-      <Link
-        href={nextLesson ? `/learn/${nextLesson.slug}` : (due ?? 0) > 0 ? "/review" : "/learn"}
-        prefetch
-        className="btn-3d mt-4 flex items-center justify-between rounded-[1.25rem] bg-terra p-5 text-white"
-      >
-        <div>
-          <p className="text-lg font-bold">{nextLesson ? "Continue" : "Keep practising"}</p>
-          <p className="text-sm opacity-90">{nextLesson ? `${nextLesson.emoji} ${nextLesson.title}` : "All starter lessons done. ¡Olé!"}</p>
-        </div>
-        <span className="text-3xl">▶</span>
-      </Link>
+        {/* Main call to action */}
+        <Link
+          href={nextLesson ? `/learn/${nextLesson.slug}` : (due ?? 0) > 0 ? "/review" : "/learn"}
+          prefetch
+          className="btn-3d mt-4 flex items-center justify-between rounded-[1.25rem] bg-terra p-5 text-white md:mt-0"
+        >
+          <div>
+            <p className="text-lg font-bold">{nextLesson ? "Continue" : "Keep practising"}</p>
+            <p className="text-sm opacity-90">{nextLesson ? `${nextLesson.emoji} ${nextLesson.title}` : "All starter lessons done. ¡Olé!"}</p>
+          </div>
+          <span className="text-3xl">▶</span>
+        </Link>
+      </div>
 
       {/* Streak week */}
       <section className="card mt-4 p-4">
@@ -137,7 +140,7 @@ export default async function Home() {
         </div>
       </section>
 
-      <section className="mt-4 grid gap-3">
+      <section className="mt-4 grid gap-3 md:grid-cols-2">
         {(due ?? 0) > 0 && (
           <Link href="/review" className="card flex items-center justify-between p-5">
             <div>
@@ -154,6 +157,13 @@ export default async function Home() {
           </div>
           <span className="text-3xl">💬</span>
         </Link>
+        <Link href="/games" className="card flex items-center justify-between p-5">
+          <div>
+            <p className="text-lg font-semibold">Play a game</p>
+            <p className="text-sm text-muted">Word Rush, Memory Match & more · +5 XP</p>
+          </div>
+          <span className="text-3xl">🎮</span>
+        </Link>
         <Link href="/stories" className="card flex items-center justify-between p-5">
           <div>
             <p className="text-lg font-semibold">Stories</p>
@@ -167,7 +177,7 @@ export default async function Home() {
         <h2 className="font-semibold">
           Badges <span className="text-sm font-normal text-muted">{earned.size}/{BADGES.length}</span>
         </h2>
-        <ul className="mt-2 grid grid-cols-4 gap-2">
+        <ul className="mt-2 grid grid-cols-4 gap-2 md:grid-cols-6 lg:grid-cols-8">
           {BADGES.map((b) => {
             const has = earned.has(b.id);
             return (

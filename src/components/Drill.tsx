@@ -360,7 +360,7 @@ export function Drill({
             paddingBottom: "calc(env(safe-area-inset-bottom) + 16px)",
           }}
         >
-          <div className="mx-auto max-w-md px-4 pt-4">
+          <div className="mx-auto max-w-md px-4 pt-4 md:max-w-2xl lg:max-w-3xl">
             <div className="flex items-start gap-3">
               <Lola mood={result.mood} size={52} className="anim-pop shrink-0" />
               <div className="flex-1">

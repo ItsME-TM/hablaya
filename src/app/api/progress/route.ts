@@ -8,12 +8,12 @@ import { LESSONS, UNITS } from "@/data/lessons";
 import { STORIES } from "@/data/stories";
 import { int, oneOf, readJson, str } from "@/lib/validate";
 
-const KINDS = ["lesson", "review", "story", "placement"] as const;
+const KINDS = ["lesson", "review", "story", "placement", "game"] as const;
 /** Finishing the same kind of activity again within this window earns nothing (stops XP farming). */
 const COOLDOWN_SECONDS = 45;
 
 /**
- * Called when a lesson, review, story or placement test is finished: bonus XP, crowns, hearts, badges.
+ * Called when a lesson, review, story, placement test or game is finished: bonus XP, crowns, hearts, badges.
  * The server doesn't trust the browser's results: it checks the attempts saved during the session.
  */
 export async function POST(req: Request) {
@@ -72,6 +72,10 @@ export async function POST(req: Request) {
     if (attempts.length === 0) return NextResponse.json({ error: "No answers were saved for this review." }, { status: 400 });
     xp = XP.reviewBonus;
     await supabase.rpc("change_hearts", { p_delta: 1 }); // reviewing earns a heart back
+  } else if (kind === "game") {
+    // Games run in the browser, so there's nothing to verify: a small bonus, and the cooldown above
+    // stops farming it.
+    xp = XP.gameBonus;
   } else {
     // Placement: one question per unit ("unit:<index>"). Units count as done in path order, up to the
     // first one that wasn't claimed or whose question wasn't really answered correctly.

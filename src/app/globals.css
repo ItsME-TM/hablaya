@@ -102,6 +102,17 @@ body {
   box-shadow: 0 1px 0 rgb(0 0 0 / 0.18);
 }
 
+/* Page area. Phones: full width under the bottom tab bar. md+: beside the 14rem sidebar. */
+.app-main { padding: 1rem 1rem 0; }
+@media (min-width: 768px) {
+  body { padding-bottom: 2.5rem; }
+  .app-main { padding: 2rem 2rem 0; }
+  /* Make room for the sidebar only when it's there (not on the login page)… */
+  body:has([data-nav]) .app-main { padding-left: 16rem; }
+  /* …and not in focus mode (lessons, stories, games), where it's hidden: center the content again. */
+  body.drilling .app-main { padding-left: 2rem; }
+}
+
 /* Focus mode during drills: hide the tab bar */
 body.drilling [data-nav] { display: none; }
 body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }

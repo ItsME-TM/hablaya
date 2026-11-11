@@ -145,7 +145,7 @@ export function StoryPlayer({ story }: { story: Story }) {
       <div ref={bottom} />
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
-        <div className="mx-auto max-w-md px-4 pt-3">
+        <div className="mx-auto max-w-md px-4 pt-3 md:max-w-2xl lg:max-w-3xl">
           <button
             disabled={waitingOnQuestion}
             onClick={next}

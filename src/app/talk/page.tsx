@@ -215,7 +215,7 @@ export default function TalkPage() {
         {SCENARIO_GROUPS.map((group) => (
           <section key={group} className="mt-5">
             <h2 className="text-sm font-bold uppercase tracking-wide text-muted">{group}</h2>
-            <ul className="mt-2 grid grid-cols-2 gap-3">
+            <ul className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-3">
               {SCENARIOS.filter((s) => s.group === group).map((s) => (
                 <li key={s.id}>
                   <button onClick={() => start(s.id)} className="card flex h-full w-full flex-col gap-1 p-4 text-left">
@@ -333,7 +333,7 @@ export default function TalkPage() {
         <div ref={bottom} />
       </div>
 
-      <div className="sticky bottom-20 mt-6 flex items-center gap-2 bg-paper py-2">
+      <div className="sticky bottom-20 mt-6 flex items-center gap-2 bg-paper py-2 md:bottom-0 md:pb-6">
         <form
           className="flex flex-1 gap-2"
           onSubmit={(e) => {

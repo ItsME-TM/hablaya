@@ -18,7 +18,7 @@ export function InstallHint() {
 
   if (!show) return null;
   return (
-    <div className="fixed inset-x-4 bottom-24 z-30 mx-auto max-w-md card p-4 shadow-lg">
+    <div className="fixed inset-x-4 bottom-24 z-30 mx-auto max-w-md card p-4 shadow-lg md:hidden">
       <p className="text-sm">
         <strong>Install HablaYa:</strong> tap the Share button <span aria-hidden>⬆️</span> in Safari, then{" "}
         <strong>Add to Home Screen</strong>.
