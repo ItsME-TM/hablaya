@@ -1,0 +1,31 @@
+import Link from "next/link";
+import { getUser } from "@/lib/supabase/server";
+import { SettingsForm } from "@/components/SettingsForm";
+
+export default async function SettingsPage() {
+  const { supabase, user } = await getUser();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("daily_goal_xp, spanish_variety, voice_rate, sass")
+    .maybeSingle();
+
+  return (
+    <div>
+      <header className="flex items-center gap-3">
+        <Link href="/" className="text-muted">
+          ← Home
+        </Link>
+      </header>
+      <h1 className="mt-2 text-2xl font-bold">Settings</h1>
+      <p className="text-sm text-muted">{user?.email}</p>
+      <SettingsForm
+        initial={{
+          daily_goal_xp: profile?.daily_goal_xp ?? 30,
+          spanish_variety: profile?.spanish_variety ?? "es-MX",
+          voice_rate: profile?.voice_rate ?? 0.9,
+          sass: profile?.sass ?? "spicy",
+        }}
+      />
+    </div>
+  );
+}

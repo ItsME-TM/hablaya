@@ -1,0 +1,227 @@
+import Link from "next/link";
+import { getUser } from "@/lib/supabase/server";
+import { LESSONS, UNITS } from "@/data/lessons";
+import { BADGES } from "@/lib/badges";
+import { addDays, currentHearts, lastWeek, levelInfo, streakFrom, todayRef } from "@/lib/progress";
+import { LolaRoast } from "@/components/LolaRoast";
+import { PrefsSync, SnapshotSync } from "@/components/PrefsSync";
+import { CountUp } from "@/components/CountUp";
+
+export default async function Home() {
+  const { supabase, user } = await getUser();
+  const now = new Date().toISOString();
+  const since = addDays(new Date().toISOString().slice(0, 10), -120);
+
+  const [{ data: profile }, { data: activity }, { count: learned }, { count: due }, { data: progress }, { data: badges }, { data: weak }] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("xp, daily_goal_xp, streak_freezes, hearts, hearts_at, spanish_variety, voice_rate")
+        .maybeSingle(),
+      supabase.from("daily_activity").select("day, xp, seconds, frozen").gte("day", since),
+      supabase.from("user_words").select("*", { count: "exact", head: true }).gte("times_correct", 1),
+      supabase.from("user_words").select("*", { count: "exact", head: true }).lte("next_review", now),
+      supabase.from("lesson_progress").select("lesson_slug, crowns"),
+      supabase.from("user_badges").select("badge"),
+      supabase.from("user_words").select("term, translation, times_wrong").gt("times_wrong", 0).order("times_wrong", { ascending: false }).limit(5),
+    ]);
+
+  const rows = (activity ?? []) as { day: string; xp: number; seconds: number; frozen: boolean }[];
+  const today = todayRef(rows.map((r) => r.day));
+  const streak = streakFrom(rows.map((r) => r.day), today);
+  const week = lastWeek(rows, today);
+  const todayXp = rows.find((r) => r.day === today)?.xp ?? 0;
+  const goal = profile?.daily_goal_xp ?? 30;
+  const weekMinutes = Math.round(rows.filter((r) => r.day > addDays(today, -7)).reduce((s, r) => s + r.seconds, 0) / 60);
+  const lvl = levelInfo(profile?.xp ?? 0);
+  const hearts = profile ? currentHearts(profile.hearts, profile.hearts_at).hearts : 5;
+  const earned = new Set((badges ?? []).map((b) => b.badge as string));
+
+  const done = new Set((progress ?? []).filter((p) => p.crowns > 0).map((p) => p.lesson_slug as string));
+  const nextSlug = UNITS.flatMap((u) => u.slugs).find((s) => !done.has(s));
+  const nextLesson = LESSONS.find((l) => l.slug === nextSlug);
+
+  return (
+    <div>
+      {profile && <PrefsSync lang={profile.spanish_variety} rate={profile.voice_rate} />}
+      <SnapshotSync today={today} streak={streak} todayActive={todayXp > 0} />
+
+      <header className="flex items-center justify-between">
+        <div>
+          <p className="text-sm text-muted">¡Hola! · Level {lvl.level}</p>
+          <h1 className="text-2xl font-bold">Vamos a hablar</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full bg-saffron/20 px-3 py-1.5 text-sm font-bold">🔥 {streak}</span>
+          <span className="rounded-full bg-terra/10 px-3 py-1.5 text-sm font-bold text-terra">❤️ {hearts}</span>
+          <Link href="/settings" aria-label="Settings" className="rounded-full p-1.5 text-xl">
+            ⚙️
+          </Link>
+        </div>
+      </header>
+
+      {/* Daily goal + level */}
+      <section className="card mt-5 flex items-center gap-4 p-4">
+        <GoalRing value={todayXp} goal={goal} />
+        <div className="flex-1">
+          <p className="font-semibold">{todayXp >= goal ? "Daily goal done! 🎉" : "Daily goal"}</p>
+          <p className="text-sm text-muted">
+            <CountUp value={Math.min(todayXp, goal)} /> / {goal} XP today
+          </p>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
+            <div className="h-full rounded-full bg-saffron transition-all duration-700" style={{ width: `${lvl.pct}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            {lvl.into} / {lvl.needed} XP to level {lvl.level + 1}
+          </p>
+        </div>
+      </section>
+
+      {/* Main call to action */}
+      <Link
+        href={nextLesson ? `/learn/${nextLesson.slug}` : (due ?? 0) > 0 ? "/review" : "/learn"}
+        prefetch
+        className="btn-3d mt-4 flex items-center justify-between rounded-[1.25rem] bg-terra p-5 text-white"
+      >
+        <div>
+          <p className="text-lg font-bold">{nextLesson ? "Continue" : "Keep practising"}</p>
+          <p className="text-sm opacity-90">{nextLesson ? `${nextLesson.emoji} ${nextLesson.title}` : "All starter lessons done. ¡Olé!"}</p>
+        </div>
+        <span className="text-3xl">▶</span>
+      </Link>
+
+      {/* Streak week */}
+      <section className="card mt-4 p-4">
+        <div className="flex items-center justify-between">
+          <p className="font-semibold">
+            {streak > 0 ? `${streak}-day streak` : "Start a streak today"}
+          </p>
+          <p className="text-xs text-muted">❄️ {profile?.streak_freezes ?? 0} freeze{profile?.streak_freezes === 1 ? "" : "s"}</p>
+        </div>
+        <ul className="mt-3 flex justify-between">
+          {week.map((d) => (
+            <li key={d.day} className="flex flex-col items-center gap-1">
+              <span
+                className={`flex h-9 w-9 items-center justify-center rounded-full text-base ${
+                  d.state === "active" ? "bg-saffron/30" : d.state === "frozen" ? "bg-[#5b8def]/20" : "bg-line"
+                } ${d.isToday ? "ring-2 ring-terra" : ""}`}
+              >
+                {d.state === "active" ? "🔥" : d.state === "frozen" ? "❄️" : ""}
+              </span>
+              <span className={`text-xs ${d.isToday ? "font-bold text-terra" : "text-muted"}`}>{d.label}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <LolaRoast />
+
+      <section className="mt-4 grid grid-cols-3 gap-3">
+        <Link href="/words" className="card p-3 text-center">
+          <p className="text-2xl font-bold">
+            <CountUp value={learned ?? 0} />
+          </p>
+          <p className="text-xs text-muted">Words learned ›</p>
+        </Link>
+        <Link href="/review" className="card p-3 text-center">
+          <p className="text-2xl font-bold">
+            <CountUp value={due ?? 0} />
+          </p>
+          <p className="text-xs text-muted">Due to review</p>
+        </Link>
+        <div className="card p-3 text-center">
+          <p className="text-2xl font-bold">
+            <CountUp value={weekMinutes} />
+          </p>
+          <p className="text-xs text-muted">Minutes this week</p>
+        </div>
+      </section>
+
+      <section className="mt-4 grid gap-3">
+        {(due ?? 0) > 0 && (
+          <Link href="/review" className="card flex items-center justify-between p-5">
+            <div>
+              <p className="text-lg font-semibold">Review {due} phrase{due === 1 ? "" : "s"}</p>
+              <p className="text-sm text-muted">Keep them from slipping away · earns a ❤️</p>
+            </div>
+            <span className="text-3xl">🔁</span>
+          </Link>
+        )}
+        <Link href="/talk" className="card flex items-center justify-between p-5">
+          <div>
+            <p className="text-lg font-semibold">Talk with Profe Lola</p>
+            <p className="text-sm text-muted">Role-play out loud · +5 XP per reply</p>
+          </div>
+          <span className="text-3xl">💬</span>
+        </Link>
+        <Link href="/stories" className="card flex items-center justify-between p-5">
+          <div>
+            <p className="text-lg font-semibold">Stories</p>
+            <p className="text-sm text-muted">Read, listen, answer</p>
+          </div>
+          <span className="text-3xl">📖</span>
+        </Link>
+      </section>
+
+      <section className="mt-6">
+        <h2 className="font-semibold">
+          Badges <span className="text-sm font-normal text-muted">{earned.size}/{BADGES.length}</span>
+        </h2>
+        <ul className="mt-2 grid grid-cols-4 gap-2">
+          {BADGES.map((b) => {
+            const has = earned.has(b.id);
+            return (
+              <li key={b.id} title={`${b.title}: ${b.desc}`} className={`card flex flex-col items-center p-2 text-center ${has ? "" : "opacity-35 grayscale"}`}>
+                <span className="text-2xl">{b.emoji}</span>
+                <span className="mt-1 text-[10px] leading-tight text-muted">{b.title}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {weak && weak.length > 0 && (
+        <section className="mt-6">
+          <h2 className="font-semibold">Needs work</h2>
+          <ul className="card mt-2 divide-y divide-line">
+            {weak.map((w) => (
+              <li key={w.term} className="flex justify-between px-4 py-3 text-sm">
+                <span className="font-medium">{w.term}</span>
+                <span className="text-muted">{w.translation}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {!user && <p className="mt-6 text-sm text-muted">Not signed in.</p>}
+    </div>
+  );
+}
+
+function GoalRing({ value, goal }: { value: number; goal: number }) {
+  const r = 26;
+  const c = 2 * Math.PI * r;
+  const pct = Math.min(1, goal ? value / goal : 0);
+  return (
+    <svg width="68" height="68" viewBox="0 0 68 68" aria-label={`${value} of ${goal} XP`}>
+      <circle cx="34" cy="34" r={r} fill="none" stroke="var(--color-line)" strokeWidth="8" />
+      <circle
+        cx="34"
+        cy="34"
+        r={r}
+        fill="none"
+        stroke={pct >= 1 ? "var(--color-olive)" : "var(--color-saffron)"}
+        strokeWidth="8"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - pct)}
+        transform="rotate(-90 34 34)"
+        style={{ transition: "stroke-dashoffset 0.8s ease-out" }}
+      />
+      <text x="34" y="39" textAnchor="middle" fontSize="15" fontWeight="700" fill="currentColor">
+        {pct >= 1 ? "✓" : `${Math.round(pct * 100)}%`}
+      </text>
+    </svg>
+  );
+}

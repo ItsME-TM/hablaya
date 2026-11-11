@@ -1,0 +1,133 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { savePrefs, speak } from "@/lib/speech";
+import { DAILY_GOALS } from "@/lib/progress";
+import { Lola } from "@/components/Lola";
+
+type Settings = { daily_goal_xp: number; spanish_variety: string; voice_rate: number; sass: string };
+
+const VARIETIES = [
+  { value: "es-MX", label: "🇲🇽 Latin America" },
+  { value: "es-ES", label: "🇪🇸 Spain" },
+];
+const SPEEDS = [
+  { value: 0.7, label: "🐢 Slow" },
+  { value: 0.9, label: "Normal" },
+  { value: 1.05, label: "🐇 Fast" },
+];
+const SASS = [
+  { value: "mild", label: "😇 Mild", desc: "Gentle teasing" },
+  { value: "spicy", label: "🌶️ Spicy", desc: "Full Profe Lola" },
+];
+
+/** Profile settings. Voice settings are also saved on this device so speech uses them right away. */
+export function SettingsForm({ initial }: { initial: Settings }) {
+  const router = useRouter();
+  const [s, setS] = useState(initial);
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+
+  async function update(patch: Partial<Settings>) {
+    const next = { ...s, ...patch };
+    setS(next);
+    setStatus("saving");
+    savePrefs({ lang: next.spanish_variety, rate: next.voice_rate });
+    const supabase = createClient();
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) return setStatus("error");
+    const { error } = await supabase.from("profiles").update(patch).eq("id", data.user.id);
+    setStatus(error ? "error" : "saved");
+    if (!error) router.refresh(); // cached Home shows the new goal straight away
+  }
+
+  async function signOut() {
+    await createClient().auth.signOut();
+    router.push("/login");
+    router.refresh();
+  }
+
+  return (
+    <div className="mt-5 grid gap-5">
+      <Group title="Daily goal">
+        <div className="grid grid-cols-2 gap-2">
+          {DAILY_GOALS.map((g) => (
+            <Chip key={g.xp} active={s.daily_goal_xp === g.xp} onClick={() => update({ daily_goal_xp: g.xp })}>
+              <span className="font-semibold">{g.label}</span>
+              <span className="text-xs text-muted"> · {g.xp} XP/day</span>
+            </Chip>
+          ))}
+        </div>
+      </Group>
+
+      <Group title="Spanish variety">
+        <div className="grid grid-cols-2 gap-2">
+          {VARIETIES.map((v) => (
+            <Chip key={v.value} active={s.spanish_variety === v.value} onClick={() => update({ spanish_variety: v.value })}>
+              {v.label}
+            </Chip>
+          ))}
+        </div>
+      </Group>
+
+      <Group title="Voice speed">
+        <div className="grid grid-cols-3 gap-2">
+          {SPEEDS.map((v) => (
+            <Chip
+              key={v.value}
+              active={s.voice_rate === v.value}
+              onClick={async () => {
+                await update({ voice_rate: v.value });
+                speak("Hola, ¿cómo estás?");
+              }}
+            >
+              {v.label}
+            </Chip>
+          ))}
+        </div>
+      </Group>
+
+      <Group title="Profe Lola's attitude">
+        <div className="flex items-center gap-3">
+          <Lola mood={s.sass === "mild" ? "happy" : "smug"} size={56} />
+          <div className="grid flex-1 grid-cols-2 gap-2">
+            {SASS.map((v) => (
+              <Chip key={v.value} active={s.sass === v.value} onClick={() => update({ sass: v.value })}>
+                <span className="block font-semibold">{v.label}</span>
+                <span className="text-xs text-muted">{v.desc}</span>
+              </Chip>
+            ))}
+          </div>
+        </div>
+      </Group>
+
+      <p className="h-5 text-center text-sm text-muted">
+        {status === "saving" ? "Saving…" : status === "saved" ? "Saved ✓" : status === "error" ? "Couldn't save. Try again." : ""}
+      </p>
+
+      <button onClick={signOut} className="btn-3d rounded-2xl border border-line bg-card py-3 font-semibold text-terra">
+        Sign out
+      </button>
+    </div>
+  );
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`btn-3d rounded-2xl border-2 bg-card px-3 py-3 text-left text-sm ${active ? "border-terra" : "border-line"}`}
+    >
+      {children}
+    </button>
+  );
+}

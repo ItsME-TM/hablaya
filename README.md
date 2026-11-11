@@ -1,0 +1,156 @@
+# HablaYa
+
+Learn to **speak** Spanish out loud. HablaYa is a Next.js web app with Duolingo-style lessons, spaced-repetition review, short stories and conversations with **Profe Lola**, an AI tutor who's funny, a little mean, and sure you'll get there. You can install it on your iPhone home screen.
+
+- 📘 **What it can do (for learners):** [docs/user-guide.md](docs/user-guide.md)
+- 🛠️ **How it's built (for developers):** [docs/developer-guide.md](docs/developer-guide.md)
+
+---
+
+## What you need
+
+### On your computer
+| Tool | Version | Notes |
+|---|---|---|
+| **Node.js** | **22.18 or newer** | Next.js 15 needs 18.18+, and the tests need 22.18+. On Windows with nvm-windows: `nvm install 22` then `nvm use 22`. |
+| npm | comes with Node (10+) | |
+| Git | any | Only to push to GitHub. |
+
+### Accounts (all have free tiers)
+| Service | Needed for | Required? |
+|---|---|---|
+| [Supabase](https://supabase.com) | Database, sign-in (email link), saving progress | **Yes** |
+| [OpenRouter](https://openrouter.ai/keys) | Profe Lola: Talk, AI lessons, her daily line | **Yes** (the rest of the app works without it) |
+| [Groq](https://console.groq.com/keys) | Voice input inside the iPhone home-screen app | Optional |
+| [Vercel](https://vercel.com) | Hosting, so you can use it on your phone | Optional |
+| GitHub | Code hosting + automatic checks (CI) | Optional |
+
+### Environment variables
+Create a file called **`.env.local`** in the project folder (you can start from `.env.example`). It is never committed to Git.
+
+| Variable | Required | Where to get it |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | ✅ | Supabase → Project Settings → API → Project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✅ | Supabase → Project Settings → API → `anon` public key |
+| `OPENROUTER_API_KEY` | ✅ for AI features | https://openrouter.ai/keys |
+| `OPENROUTER_MODEL` | optional | Model to use. Default: `openrouter/free` |
+| `GROQ_API_KEY` | optional | https://console.groq.com/keys (voice in the home-screen app) |
+| `NEXT_PUBLIC_SITE_URL` | for deploys | Your public URL, e.g. `https://your-app.vercel.app` (defaults to `http://localhost:3000`) |
+
+---
+
+## Setup (first time)
+
+### 1. Get the code and install
+```bash
+cd hablaya
+node -v          # must be v22.18 or newer
+npm install
+```
+
+### 2. Set up Supabase
+1. Create a free project at https://supabase.com.
+2. Open **SQL Editor** and run these three files **in order** (paste each file's contents, then click **Run**):
+   | File | What it adds |
+   |---|---|
+   | `supabase/migrations/0001_init.sql` | Tables for words, attempts, lessons, conversations; security rules; auto-created profiles |
+   | `supabase/migrations/0002_progress.sql` | XP, streaks, hearts, badges, lesson path progress, settings |
+   | `supabase/migrations/0003_atomic.sql` | Safe saving functions. **The app can't save answers without this.** |
+
+   All three are safe to run again if you're not sure whether you already did.
+3. **Authentication → URL Configuration**
+   - **Site URL:** `http://localhost:3000` (change it to your Vercel URL later)
+   - **Redirect URLs:** add `http://localhost:3000/auth/callback` (and later `https://YOUR-APP.vercel.app/auth/callback`)
+4. *(Optional)* **Authentication → Sign In / Providers:** after you sign in for the first time, turn off **Allow new users to sign up** so only you can use it.
+
+### 3. Add your keys
+Create `.env.local` with the variables above.
+
+### 4. Check everything
+```bash
+npm run check    # typecheck + lint + tests
+```
+You should see no type errors, no lint problems, and all tests passing.
+
+### 5. Run it
+```bash
+npm run dev
+```
+Open http://localhost:3000, enter your email, and click the sign-in link you receive.
+
+---
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the app locally at http://localhost:3000 |
+| `npm run build` | Production build (also type-checks) |
+| `npm start` | Run the production build |
+| `npm run typecheck` | TypeScript check only |
+| `npm run lint` | ESLint (React hooks rules, Next.js rules) |
+| `npm test` | Unit tests (Node's built-in test runner) |
+| `npm run check` | typecheck + lint + tests: run this before pushing |
+
+---
+
+## Deploy to Vercel (to use it on your phone)
+
+1. Push the code to a GitHub repo.
+2. Import it at https://vercel.com/new.
+3. Add the same environment variables, with `NEXT_PUBLIC_SITE_URL` set to your Vercel URL.
+4. In Supabase (Authentication → URL Configuration), set the **Site URL** to your Vercel URL and add `https://YOUR-APP.vercel.app/auth/callback` to **Redirect URLs**.
+
+Every push also runs **GitHub Actions CI** (`.github/workflows/ci.yml`): typecheck, lint, tests and a build.
+
+## Install on iPhone
+
+Open your Vercel URL in **Safari** → Share → **Add to Home Screen**.
+
+- In **Safari**, voice input uses the browser's built-in speech recognition.
+- In the **home-screen app**, iOS doesn't allow that, so the app records your voice and sends it to Groq Whisper. This needs `GROQ_API_KEY`. Without it you can still type your answers.
+
+## Free AI limits
+
+OpenRouter's free models allow **20 requests per minute and 50 per day** (1,000/day after a one-time 10-credit purchase). Lessons, review, stories and the placement test use **no AI**. These do:
+
+| Feature | AI calls |
+|---|---|
+| Talk with Profe Lola | 1 per reply |
+| Make a lesson with Lola | 1 per lesson |
+| Lola's line of the day (Home) | 1 per day (saved) |
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `SyntaxError: Unexpected token '??='` on `npm run dev` | Your Node is too old. Run `node -v`; switch to 22 (`nvm use 22`). |
+| Answers show "Couldn't save this one" | Run `supabase/migrations/0003_atomic.sql` (and `0002`) in Supabase. |
+| Home shows zeros / XP and hearts don't change | Same: run migrations `0002` and `0003`. |
+| The sign-in link opens the wrong site or fails | Check Supabase **Site URL** and **Redirect URLs** (step 2.3). |
+| "The free AI quota is used up" | You hit OpenRouter's daily limit. Lessons, review and stories still work. |
+| In the home-screen app, the mic says it "needs GROQ_API_KEY" | Add `GROQ_API_KEY`, or use the app in Safari, or type. |
+| No microphone button at all | That browser doesn't support voice input. Type instead, or use Chrome/Safari. |
+| Changes don't appear on the deployed app | The service worker caches files. Close and reopen the app, or bump `CACHE` in `public/sw.js`. |
+
+## Moving the project to another computer
+
+- **Don't copy** `node_modules/` or `.next/`. Run `npm install` on the new machine (Node 22.18+).
+- **Do keep** `package-lock.json`. CI's `npm ci` needs it.
+- **`.env.local` is not in Git.** Copy it over by hand, or create it again.
+- **`agent/` is not in Git** (it's in `.gitignore`). It holds working notes for the AI assistant. Copy it by hand if you want to keep them.
+
+## Project layout (short)
+
+```
+src/app/            Pages (Home, Learn, Review, Talk, Stories, Words, Settings) and API routes
+src/components/     Drill (lesson runner), exercises/, Lola avatar, forms, skeletons
+src/lib/            Scoring, spaced repetition, XP/streak/hearts rules, exercises, speech, AI, Supabase
+src/data/           Starter lessons, units, conversation scenarios, Lola's persona, stories
+supabase/migrations Database schema, security rules and functions (run in order)
+tests/              Unit tests
+docs/               User guide and developer guide
+```
+The full structure and how everything fits together is in the [developer guide](docs/developer-guide.md).

@@ -1,0 +1,98 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  addDays,
+  currentHearts,
+  lastWeek,
+  levelInfo,
+  predictStreak,
+  streakFrom,
+  MAX_HEARTS,
+  HEART_REGEN_MIN,
+} from "../src/lib/progress.ts";
+
+test("predictStreak: same day, already practised → unchanged", () => {
+  assert.equal(predictStreak({ today: "2026-03-10", streak: 4, todayActive: true }, "2026-03-10"), 4);
+});
+
+test("predictStreak: same day, first practice → +1", () => {
+  assert.equal(predictStreak({ today: "2026-03-10", streak: 4, todayActive: false }, "2026-03-10"), 5);
+});
+
+test("predictStreak: snapshot from yesterday", () => {
+  assert.equal(predictStreak({ today: "2026-03-09", streak: 4, todayActive: true }, "2026-03-10"), 5);
+  assert.equal(predictStreak({ today: "2026-03-09", streak: 4, todayActive: false }, "2026-03-10"), 1);
+});
+
+test("predictStreak: unknown when the snapshot is old or missing", () => {
+  assert.equal(predictStreak({ today: "2026-03-01", streak: 4, todayActive: true }, "2026-03-10"), null);
+  assert.equal(predictStreak(null, "2026-03-10"), null);
+});
+
+test("levelInfo: thresholds are 0, 50, 150, 300", () => {
+  assert.equal(levelInfo(0).level, 1);
+  assert.equal(levelInfo(49).level, 1);
+  assert.equal(levelInfo(50).level, 2);
+  assert.equal(levelInfo(149).level, 2);
+  assert.equal(levelInfo(150).level, 3);
+  assert.equal(levelInfo(300).level, 4);
+});
+
+test("levelInfo: progress within the level", () => {
+  const l = levelInfo(100); // level 2: 50..150
+  assert.equal(l.into, 50);
+  assert.equal(l.needed, 100);
+  assert.equal(l.pct, 50);
+});
+
+test("addDays crosses months and years", () => {
+  assert.equal(addDays("2026-01-31", 1), "2026-02-01");
+  assert.equal(addDays("2026-01-01", -1), "2025-12-31");
+  assert.equal(addDays("2028-02-28", 1), "2028-02-29"); // leap year
+});
+
+test("streakFrom counts consecutive days ending today", () => {
+  assert.equal(streakFrom(["2026-03-08", "2026-03-09", "2026-03-10"], "2026-03-10"), 3);
+});
+
+test("streakFrom: an empty today doesn't break yesterday's streak", () => {
+  assert.equal(streakFrom(["2026-03-08", "2026-03-09"], "2026-03-10"), 2);
+});
+
+test("streakFrom: a gap breaks the streak", () => {
+  assert.equal(streakFrom(["2026-03-05", "2026-03-06", "2026-03-09", "2026-03-10"], "2026-03-10"), 2);
+  assert.equal(streakFrom(["2026-03-07"], "2026-03-10"), 0);
+});
+
+test("lastWeek returns 7 days ending today with states", () => {
+  const week = lastWeek(
+    [
+      { day: "2026-03-10", frozen: false },
+      { day: "2026-03-09", frozen: true },
+    ],
+    "2026-03-10",
+  );
+  assert.equal(week.length, 7);
+  assert.equal(week[6].day, "2026-03-10");
+  assert.equal(week[6].isToday, true);
+  assert.equal(week[6].state, "active");
+  assert.equal(week[5].state, "frozen");
+  assert.equal(week[0].state, "none");
+  assert.equal(week[6].label, "T"); // 2026-03-10 is a Tuesday
+});
+
+test("currentHearts refills one heart per interval, capped at max", () => {
+  const start = Date.parse("2026-03-10T10:00:00Z");
+  const step = HEART_REGEN_MIN * 60_000;
+  assert.equal(currentHearts(2, new Date(start).toISOString(), start + step - 1).hearts, 2);
+  assert.equal(currentHearts(2, new Date(start).toISOString(), start + step).hearts, 3);
+  assert.equal(currentHearts(2, new Date(start).toISOString(), start + 2.5 * step).hearts, 4);
+  assert.equal(currentHearts(0, new Date(start).toISOString(), start + 100 * step).hearts, MAX_HEARTS);
+});
+
+test("currentHearts reports when the next heart arrives", () => {
+  const start = Date.parse("2026-03-10T10:00:00Z");
+  const step = HEART_REGEN_MIN * 60_000;
+  assert.equal(currentHearts(3, new Date(start).toISOString(), start + 10_000).nextAt, start + step);
+  assert.equal(currentHearts(MAX_HEARTS, new Date(start).toISOString(), start).nextAt, null);
+});

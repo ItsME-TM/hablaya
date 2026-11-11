@@ -1,0 +1,49 @@
+"use client";
+import { useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+
+export default function LoginPage() {
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const supabase = createClient();
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+    });
+    if (error) setError(error.message);
+    else setSent(true);
+  }
+
+  return (
+    <div className="flex min-h-[80vh] flex-col justify-center">
+      <p className="text-5xl">🗣️</p>
+      <h1 className="mt-4 text-4xl font-bold">HablaYa</h1>
+      <p className="mt-2 text-muted">Speak Spanish out loud, one phrase at a time.</p>
+
+      {sent ? (
+        <div className="card mt-8 p-5">
+          <p className="font-semibold">Check your email ✉️</p>
+          <p className="mt-1 text-sm text-muted">Open the sign-in link on this device.</p>
+        </div>
+      ) : (
+        <form onSubmit={send} className="mt-8 flex flex-col gap-3">
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            className="rounded-2xl border border-line bg-card px-4 py-3.5 outline-none focus:border-terra"
+          />
+          <button className="rounded-2xl bg-terra py-3.5 font-semibold text-white">Email me a sign-in link</button>
+          {error && <p className="text-sm text-terra">{error}</p>}
+        </form>
+      )}
+    </div>
+  );
+}

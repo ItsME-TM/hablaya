@@ -1,0 +1,89 @@
+/** Builds a varied exercise sequence (Duolingo-style) from lesson or review items. */
+
+export type DrillItem = { es: string; en: string; note?: string; lessonSlug?: string };
+
+export type Exercise =
+  | { id: string; kind: "speak"; item: DrillItem; intro: boolean }
+  | { id: string; kind: "choose"; item: DrillItem; options: string[] }
+  | { id: string; kind: "tiles"; item: DrillItem; tiles: string[] }
+  | { id: string; kind: "listen"; item: DrillItem }
+  | { id: string; kind: "match"; pairs: DrillItem[] };
+
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
+
+/** Words of a phrase without Spanish punctuation, for word tiles. */
+export function phraseWords(es: string): string[] {
+  return es.replace(/[¿?¡!.,;:]/g, "").split(/\s+/).filter(Boolean);
+}
+
+let counter = 0;
+const nextId = () => `ex${++counter}`;
+
+function choose(item: DrillItem, pool: DrillItem[]): Exercise {
+  const others = [...new Set(shuffle(pool.filter((p) => p.es !== item.es)).map((p) => p.es))].slice(0, 3);
+  return { id: nextId(), kind: "choose", item, options: shuffle([item.es, ...others]) };
+}
+
+function tiles(item: DrillItem, pool: DrillItem[]): Exercise {
+  const words = phraseWords(item.es);
+  const own = new Set(words.map((w) => w.toLowerCase()));
+  const extra = shuffle(pool.flatMap((p) => phraseWords(p.es)).filter((w) => !own.has(w.toLowerCase())));
+  const distractors = [...new Set(extra)].slice(0, Math.min(3, Math.max(2, 6 - words.length)));
+  return { id: nextId(), kind: "tiles", item, tiles: shuffle([...words, ...distractors]) };
+}
+
+/** A random practice exercise for an item the learner has already met. */
+function quiz(item: DrillItem, pool: DrillItem[], allowSpeak: boolean): Exercise {
+  const kinds: Exercise["kind"][] = ["choose", "listen"];
+  if (phraseWords(item.es).length >= 2) kinds.push("tiles", "tiles");
+  if (allowSpeak) kinds.push("speak");
+  const kind = pick(kinds);
+  if (kind === "choose") return choose(item, pool);
+  if (kind === "tiles") return tiles(item, pool);
+  if (kind === "listen") return { id: nextId(), kind: "listen", item };
+  return { id: nextId(), kind: "speak", item, intro: false };
+}
+
+/**
+ * Lesson: introduce each phrase by speaking it, mix in a quiz after every two phrases,
+ * and finish with a match-the-pairs round.
+ */
+export function buildLessonExercises(items: DrillItem[], pool: DrillItem[]): Exercise[] {
+  const all = pool.length >= 4 ? pool : [...pool, ...items];
+  const out: Exercise[] = [];
+  items.forEach((item, i) => {
+    out.push({ id: nextId(), kind: "speak", item, intro: true });
+    if (i % 2 === 1) out.push(quiz(pick([items[i - 1], item]), all, false));
+  });
+  if (items.length >= 3) out.push({ id: nextId(), kind: "match", pairs: shuffle(items).slice(0, 5) });
+  return out;
+}
+
+/** Review: recall-focused, a random exercise type per due word, then a match round. */
+export function buildReviewExercises(items: DrillItem[], pool: DrillItem[]): Exercise[] {
+  const all = pool.length >= 4 ? pool : [...pool, ...items];
+  const out = items.map((item) => quiz(item, all, true));
+  if (items.length >= 4) out.push({ id: nextId(), kind: "match", pairs: shuffle(items).slice(0, 5) });
+  return out;
+}
+
+/** Placement: two recognition questions per lesson, in path order. */
+export function buildPlacementExercises(lessons: { slug: string; items: DrillItem[] }[], pool: DrillItem[]): Exercise[] {
+  return lessons.flatMap((l) =>
+    shuffle(l.items)
+      .slice(0, 2)
+      .map((it) => {
+        const item = { ...it, lessonSlug: l.slug };
+        return phraseWords(item.es).length >= 2 && Math.random() < 0.5 ? tiles(item, pool) : choose(item, pool);
+      }),
+  );
+}
