@@ -6,6 +6,9 @@ import { addDays, currentHearts, lastWeek, levelInfo, streakFrom, todayRef } fro
 import { LolaRoast } from "@/components/LolaRoast";
 import { PrefsSync, SnapshotSync } from "@/components/PrefsSync";
 import { CountUp } from "@/components/CountUp";
+import { DailyQuests } from "@/components/DailyQuests";
+import { SpeakButton } from "@/components/SpeakButton";
+import { wordOfTheDay } from "@/lib/daily";
 
 export default async function Home() {
   const { supabase, user } = await getUser();
@@ -40,6 +43,10 @@ export default async function Home() {
   const done = new Set((progress ?? []).filter((p) => p.crowns > 0).map((p) => p.lesson_slug as string));
   const nextSlug = UNITS.flatMap((u) => u.slugs).find((s) => !done.has(s));
   const nextLesson = LESSONS.find((l) => l.slug === nextSlug);
+  // Word of the day: from the units the learner has reached so far (up to the one they're in).
+  const reached = UNITS.findIndex((u) => nextSlug !== undefined && u.slugs.includes(nextSlug));
+  const reachedSlugs = new Set(UNITS.slice(0, reached < 0 ? UNITS.length : reached + 1).flatMap((u) => u.slugs));
+  const word = wordOfTheDay(today, LESSONS.filter((l) => reachedSlugs.has(l.slug)).flatMap((l) => l.items));
 
   return (
     <div>
@@ -116,6 +123,15 @@ export default async function Home() {
           ))}
         </ul>
       </section>
+
+      <DailyQuests />
+
+      {word && (
+        <section className="card mt-4 p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-muted">✨ Phrase of the day</p>
+          <SpeakButton es={word.es} en={word.en} className="mt-2 text-lg" />
+        </section>
+      )}
 
       <LolaRoast />
 

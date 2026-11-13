@@ -76,6 +76,7 @@ export async function POST(req: Request) {
     // Games run in the browser, so there's nothing to verify: a small bonus, and the cooldown above
     // stops farming it.
     xp = XP.gameBonus;
+    extra.push("first_game");
   } else {
     // Placement: one question per unit ("unit:<index>"). Units count as done in path order, up to the
     // first one that wasn't claimed or whose question wasn't really answered correctly.

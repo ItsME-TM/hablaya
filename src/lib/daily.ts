@@ -1,0 +1,67 @@
+/** Things that change every day: daily quests and the word of the day. Pure functions, picked by date. */
+
+export type QuestStats = {
+  xp: number;
+  minutes: number;
+  lessons: number;
+  games: number;
+  stories: number;
+  reviews: number;
+  talks: number;
+};
+
+export type Quest = { id: string; emoji: string; title: string; stat: keyof QuestStats; target: number };
+
+export const QUESTS: Quest[] = [
+  { id: "xp30", emoji: "⚡", title: "Earn 30 XP", stat: "xp", target: 30 },
+  { id: "xp60", emoji: "⚡", title: "Earn 60 XP", stat: "xp", target: 60 },
+  { id: "lesson1", emoji: "📚", title: "Finish a lesson", stat: "lessons", target: 1 },
+  { id: "lesson2", emoji: "📚", title: "Finish 2 lessons", stat: "lessons", target: 2 },
+  { id: "game1", emoji: "🎮", title: "Play a game", stat: "games", target: 1 },
+  { id: "game2", emoji: "🎮", title: "Play 2 games", stat: "games", target: 2 },
+  { id: "story1", emoji: "📖", title: "Read a story", stat: "stories", target: 1 },
+  { id: "review1", emoji: "🔁", title: "Do a review", stat: "reviews", target: 1 },
+  { id: "talk1", emoji: "💬", title: "Talk with Lola", stat: "talks", target: 1 },
+  { id: "min10", emoji: "⏱️", title: "Practise 10 minutes", stat: "minutes", target: 10 },
+];
+
+/** A stable number from a day string, so everyone gets the same picks on the same day. */
+function seed(day: string): number {
+  let h = 2166136261;
+  for (const ch of day) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+/** Small seeded random number generator (mulberry32). */
+function rng(s: number) {
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Today's 3 quests: one "earn XP" quest plus two others, each about something different. */
+export function questsFor(day: string): Quest[] {
+  const rand = rng(seed(day));
+  const xp = QUESTS.filter((q) => q.stat === "xp");
+  const picked: Quest[] = [xp[Math.floor(rand() * xp.length)]];
+  const rest = QUESTS.filter((q) => q.stat !== "xp");
+  while (picked.length < 3) {
+    const q = rest[Math.floor(rand() * rest.length)];
+    if (!picked.some((p) => p.stat === q.stat)) picked.push(q);
+  }
+  return picked;
+}
+
+export function questProgress(q: Quest, stats: QuestStats) {
+  const value = Math.min(q.target, Math.max(0, stats[q.stat] ?? 0));
+  return { value, done: value >= q.target, pct: Math.round((value / q.target) * 100) };
+}
+
+/** The word of the day: one phrase from the given list, the same all day. */
+export function wordOfTheDay<T>(day: string, items: T[]): T | null {
+  if (items.length === 0) return null;
+  return items[seed(`word:${day}`) % items.length];
+}

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getUser } from "@/lib/supabase/server";
-import { LESSONS, SECTIONS, type Lesson } from "@/data/lessons";
+import { LESSONS, SECTIONS, UNITS, type Lesson } from "@/data/lessons";
 import { getAiLessons } from "@/lib/lessonSource";
 import { AiLessonForm } from "@/components/AiLessonForm";
 import { Lola } from "@/components/Lola";
@@ -111,7 +111,7 @@ export default async function LearnPage() {
               <ProgressBar done={s.done} total={s.total} />
             </summary>
             {s.units.map((u) => (
-              <PathUnit key={u.title} title={u.title} color={u.color} nodes={u.nodes} />
+              <PathUnit key={u.title} title={u.title} color={u.color} nodes={u.nodes} guide={UNITS.findIndex((x) => x.title === u.title) + 1} />
             ))}
           </details>
         ),
@@ -150,11 +150,16 @@ function ProgressBar({ done, total }: { done: number; total: number }) {
   );
 }
 
-function PathUnit({ title, color, nodes }: { title: string; color: string; nodes: Node[] }) {
+function PathUnit({ title, color, nodes, guide }: { title: string; color: string; nodes: Node[]; guide?: number }) {
   return (
     <section className="mt-6">
-      <div className="rounded-2xl px-4 py-3 font-bold text-white" style={{ background: color }}>
-        {title}
+      <div className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 font-bold text-white" style={{ background: color }}>
+        <span>{title}</span>
+        {guide ? (
+          <Link href={`/learn/guide/${guide}`} className="shrink-0 rounded-full bg-white/20 px-3 py-1 text-sm hover:bg-white/30">
+            📘 Guide
+          </Link>
+        ) : null}
       </div>
       <ol className="mt-6 flex flex-col items-center gap-5">
         {nodes.map((n, i) => (
