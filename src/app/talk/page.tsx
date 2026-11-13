@@ -6,6 +6,7 @@ import { speak, speakQueued, stopSpeaking, useSpeechInput } from "@/lib/speech";
 import { localDay } from "@/lib/progress";
 import { looksLikeJson, parseTagged, takeSentences, type TalkReply } from "@/lib/talkFormat";
 import { TALK_LEVEL_NAMES, recentPerformance, type TalkLevel } from "@/lib/talkLevel";
+import { clearTalk, loadTalk, saveTalk, type SavedTalk } from "@/lib/talkResume";
 import { Lola } from "@/components/Lola";
 import { MicFeedback } from "@/components/MicFeedback";
 
@@ -38,6 +39,10 @@ export default function TalkPage() {
   const bottom = useRef<HTMLDivElement>(null);
   const { listen, stop, state, error: micError, mode, interim, level } = useSpeechInput();
 
+  /** A conversation left mid-way on this device (refresh, dropped connection), offered on the picker. */
+  const [resume, setResume] = useState<SavedTalk | null>(null);
+  useEffect(() => setResume(loadTalk()), []);
+
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [turns, busy]);
@@ -64,6 +69,7 @@ export default function TalkPage() {
 
   function end() {
     setTalking(false);
+    clearTalk();
     conversationId.current = "";
     setScenarioId(null);
     setSpeaking(false);
@@ -121,7 +127,7 @@ export default function TalkPage() {
       let spokenUpTo = 0;
       let final: TalkReply | null = null;
 
-      for (;;) {
+      read: for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
         if (!stillHere()) {
@@ -147,7 +153,14 @@ export default function TalkPage() {
           if (event.t === "done") {
             final = { reply_es: event.reply_es, reply_en: event.reply_en, correction: event.correction };
             if (event.level) setTalkLevel(event.level);
-            continue;
+            // The server is only saving now: don't wait for it. Read out the rest in the background
+            // (cancelling would close the request before the save is done).
+            void (async () => {
+              try {
+                while (!(await reader.read()).done);
+              } catch {}
+            })();
+            break read;
           }
           full += event.v;
           if (looksLikeJson(full)) continue; // model ignored the format: wait for the final reply
@@ -169,6 +182,7 @@ export default function TalkPage() {
 
       const finalTurns: Turn[] = [...nextTurns, { role: "assistant", content: final.reply_es, en: final.reply_en, correction: final.correction }];
       setTurns(finalTurns);
+      saveTalk({ conversationId: conv, scenarioId: scenario, turns: finalTurns });
       setBusy(false);
 
       if (spokeAnything) await lastSpoken;
@@ -184,7 +198,19 @@ export default function TalkPage() {
     }
   }
 
+  /** Picks up the saved conversation where it stopped (no AI request until the learner answers). */
+  function continueTalk(saved: SavedTalk) {
+    conversationId.current = saved.conversationId;
+    setScenarioId(saved.scenarioId);
+    setTurns(saved.turns);
+    setTalkLevel(null);
+    setError(null);
+    setResume(null);
+  }
+
   function start(id: string) {
+    clearTalk();
+    setResume(null);
     conversationId.current = crypto.randomUUID();
     setScenarioId(id);
     setTurns([]);
@@ -201,6 +227,7 @@ export default function TalkPage() {
   }
 
   if (!scenarioId) {
+    const resumeScene = resume && SCENARIOS.find((s) => s.id === resume.scenarioId);
     return (
       <div>
         <h1 className="text-2xl font-bold">Talk</h1>
@@ -212,6 +239,27 @@ export default function TalkPage() {
           <Lola mood="smug" size={56} />
           <p className="text-sm">&ldquo;Pick a scene. I promise to only laugh a little.&rdquo;</p>
         </div>
+        {resumeScene && resume && (
+          <div className="card mt-4 flex items-center gap-3 p-4">
+            <span className="text-2xl" aria-hidden>
+              {resumeScene.emoji}
+            </span>
+            <button onClick={() => continueTalk(resume)} className="flex-1 text-left">
+              <span className="block text-xs font-bold uppercase tracking-wide text-muted">Continue</span>
+              <span className="text-sm font-semibold">{resumeScene.title}</span>
+            </button>
+            <button
+              onClick={() => {
+                clearTalk();
+                setResume(null);
+              }}
+              className="rounded-full border border-line px-3 py-1 text-sm font-semibold"
+              aria-label="Forget this conversation"
+            >
+              ✕
+            </button>
+          </div>
+        )}
         {SCENARIO_GROUPS.map((group) => (
           <section key={group} className="mt-5">
             <h2 className="text-sm font-bold uppercase tracking-wide text-muted">{group}</h2>

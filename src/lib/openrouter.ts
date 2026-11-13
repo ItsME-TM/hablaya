@@ -7,10 +7,10 @@ const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
  */
 const TALK_MAX_TOKENS = 2000;
 /** Streaming: how long to wait for the first piece of text, and between pieces after that. */
-const FIRST_TEXT_MS = 10_000;
+const FIRST_TEXT_MS = 8_000;
 const IDLE_MS = 8_000;
 /** A model that is visibly thinking gets this long in total to say its first word. */
-const THINKING_MAX_MS = 20_000;
+const THINKING_MAX_MS = 12_000;
 
 /**
  * OpenRouter's free router: picks a free text model that your account's guardrails allow.
@@ -33,6 +33,29 @@ function markBad(id: unknown) {
   if (typeof id === "string" && id && id !== FREE_ROUTER) badModels.set(id, Date.now() + BAD_FOR_MS);
 }
 const isBad = (id: string) => (badModels.get(id) ?? 0) > Date.now();
+
+/**
+ * Free models the router picked that started talking quickly, per server process: Talk asks for them
+ * first (with the free router as the fallback), so turns stop being a lottery of fast and slow models.
+ */
+export type Speed = { ms: number; at: number };
+const FAST_FOR_MS = 30 * 60_000;
+const FAST_ENOUGH_MS = 6_000;
+const speeds = new Map<string, Speed>();
+function recordSpeed(id: string, ms: number) {
+  if (!id || id === FREE_ROUTER || id === "unknown model") return;
+  const prev = speeds.get(id);
+  speeds.set(id, { ms: prev ? Math.round((prev.ms + ms) / 2) : ms, at: Date.now() });
+}
+
+/** Up to `max` recently seen models that started quickly, fastest first. */
+export function pickFast(entries: Iterable<[string, Speed]>, now: number, skip: (id: string) => boolean = () => false, max = 2): string[] {
+  return [...entries]
+    .filter(([id, s]) => now - s.at < FAST_FOR_MS && s.ms <= FAST_ENOUGH_MS && !skip(id))
+    .sort((a, b) => a[1].ms - b[1].ms)
+    .slice(0, max)
+    .map(([id]) => id);
+}
 
 type ChatOpts = {
   json?: boolean;
@@ -94,14 +117,20 @@ export function aiErrorMessage(err: unknown): { error: string; status: number } 
   return null;
 }
 
-/** Which model(s) to ask: the ones in OPENROUTER_MODEL that haven't just failed, else the free router. */
+/**
+ * Which model(s) to ask: the ones in OPENROUTER_MODEL that haven't just failed, else the free router
+ * (with the recently fast free models in front of it).
+ */
 function models(): { model: string } | { models: string[] } {
   const own = (process.env.OPENROUTER_MODEL || "")
     .split(",")
     .map((m) => m.trim())
     .filter(Boolean);
   const usable = own.filter((m) => m === FREE_ROUTER || !isBad(m)).slice(0, 3);
-  if (usable.length === 0) return { model: FREE_ROUTER };
+  if (usable.length === 0 || (usable.length === 1 && usable[0] === FREE_ROUTER)) {
+    const fast = pickFast(speeds, Date.now(), isBad);
+    return fast.length ? { models: [...fast, FREE_ROUTER] } : { model: FREE_ROUTER };
+  }
   return usable.length === 1 ? { model: usable[0] } : { models: usable };
 }
 
@@ -154,7 +183,7 @@ export async function chat(messages: Msg[], opts: ChatOpts = {}): Promise<string
  * Streaming version of chat() for Talk: resolves once OpenRouter accepts the request (so quota and
  * guardrail errors still throw one of AI_ERRORS up front), then yields the reply text piece by piece.
  * One request, no retries here: the caller falls back to chat() if the stream fails.
- * The stream errors if the model goes quiet (no first text within 10 s, or 20 s while it's visibly
+ * The stream errors if the model goes quiet (no first text within 8 s, or 12 s while it's visibly
  * thinking, or 8 s between pieces), so the caller can fall back instead of hanging.
  */
 export async function chatStream(messages: Msg[]): Promise<ReadableStream<string>> {
@@ -234,6 +263,7 @@ export async function chatStream(messages: Msg[]): Promise<ReadableStream<string
               }
               const piece = delta?.content;
               if (typeof piece === "string" && piece) {
+                if (!gotText) recordSpeed(usedModel, Date.now() - startedAt);
                 controller.enqueue(piece);
                 pushed = true;
                 gotText = true;

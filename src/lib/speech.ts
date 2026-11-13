@@ -139,7 +139,7 @@ export function isIosStandalone(): boolean {
 export type ListenState = "idle" | "listening" | "processing" | "error";
 
 /** Browser recognition: stop after this much quiet once the learner has said something… */
-const END_OF_SPEECH_MS = 1800;
+const END_OF_SPEECH_MS = 1200;
 /** …or after this long if they haven't said anything at all, and never listen longer than MAX_LISTEN_MS. */
 const NO_SPEECH_MS = 8000;
 const MAX_LISTEN_MS = 30_000;
