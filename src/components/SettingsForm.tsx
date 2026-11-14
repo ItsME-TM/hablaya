@@ -1,8 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { savePrefs, speak } from "@/lib/speech";
+import { getPrefs, savePrefs, speak, useSpanishVoices } from "@/lib/speech";
 import { DAILY_GOALS } from "@/lib/progress";
 import { Lola } from "@/components/Lola";
 
@@ -27,6 +27,16 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   const router = useRouter();
   const [s, setS] = useState(initial);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const voices = useSpanishVoices(s.spanish_variety);
+  /** Chosen voice (voiceURI, "" = automatic). Saved on this device only: each device has its own voices. */
+  const [voice, setVoice] = useState("");
+  useEffect(() => setVoice(getPrefs().voice), []);
+
+  function chooseVoice(uri: string) {
+    setVoice(uri);
+    savePrefs({ voice: uri });
+    speak("Hola, soy Lola. ¿Cómo estás?");
+  }
 
   async function update(patch: Partial<Settings>) {
     const next = { ...s, ...patch };
@@ -85,6 +95,31 @@ export function SettingsForm({ initial }: { initial: Settings }) {
             </Chip>
           ))}
         </div>
+      </Group>
+
+      <Group title="Profe Lola's voice">
+        {voices.length === 0 ? (
+          <p className="text-sm text-muted">No Spanish voices found on this device yet.</p>
+        ) : (
+          <div className="grid max-h-80 gap-2 overflow-y-auto sm:grid-cols-2">
+            <Chip active={voice === "" || !voices.some((v) => v.voiceURI === voice)} onClick={() => chooseVoice("")}>
+              <span className="block font-semibold">✨ Automatic</span>
+              <span className="text-xs text-muted">Best match for your variety</span>
+            </Chip>
+            {voices.map((v) => (
+              <Chip key={v.voiceURI} active={voice === v.voiceURI} onClick={() => chooseVoice(v.voiceURI)}>
+                <span className="block font-semibold">{v.name.replace(/^(Microsoft|Google|Apple)\s+/i, "")}</span>
+                <span className="text-xs text-muted">
+                  {v.lang}
+                  {v.localService ? "" : " · online"}
+                </span>
+              </Chip>
+            ))}
+          </div>
+        )}
+        <p className="mt-2 text-xs text-muted">
+          Tap a voice to hear it. These are the voices on this device; the choice is saved here only.
+        </p>
       </Group>
 
       <Group title="Profe Lola's attitude">

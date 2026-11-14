@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SCENARIOS, SCENARIO_GROUPS, TUTOR } from "@/data/lessons";
-import { speak, speakQueued, stopSpeaking, useSpeechInput } from "@/lib/speech";
+import { speak, speakQueued, stopSpeaking, unlockSpeech, useSpeechInput } from "@/lib/speech";
 import { localDay } from "@/lib/progress";
 import { looksLikeJson, parseTagged, takeSentences, type TalkReply } from "@/lib/talkFormat";
 import { TALK_LEVEL_NAMES, recentPerformance, type TalkLevel } from "@/lib/talkLevel";
@@ -29,6 +29,14 @@ export default function TalkPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showEn, setShowEn] = useState(false);
+  /** Lola's bubbles the learner tapped to see the English translation of. */
+  const [openEn, setOpenEn] = useState<Set<number>>(() => new Set());
+  const toggleEn = (i: number) =>
+    setOpenEn((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(i)) next.add(i);
+      return next;
+    });
   const [talkLevel, setTalkLevel] = useState<TalkLevel | null>(null);
   // Talking mode: hands-free loop. Tutor speaks, then the mic opens by itself.
   const [talkMode, setTalkMode] = useState(false);
@@ -57,6 +65,7 @@ export default function TalkPage() {
   }
 
   function setTalking(on: boolean) {
+    if (on) unlockSpeech();
     talkModeRef.current = on;
     setTalkMode(on);
     setPaused(false);
@@ -200,6 +209,8 @@ export default function TalkPage() {
 
   /** Picks up the saved conversation where it stopped (no AI request until the learner answers). */
   function continueTalk(saved: SavedTalk) {
+    unlockSpeech();
+    setOpenEn(new Set());
     conversationId.current = saved.conversationId;
     setScenarioId(saved.scenarioId);
     setTurns(saved.turns);
@@ -209,6 +220,9 @@ export default function TalkPage() {
   }
 
   function start(id: string) {
+    // Called from the tap, so the opening line (which arrives after a network wait) is allowed to play.
+    unlockSpeech();
+    setOpenEn(new Set());
     clearTalk();
     setResume(null);
     conversationId.current = crypto.randomUUID();
@@ -219,6 +233,7 @@ export default function TalkPage() {
   }
 
   async function onMic() {
+    unlockSpeech();
     if (state === "listening") return stop();
     if (!scenarioId) return;
     if (talkMode) return listenAndSend(turns, scenarioId);
@@ -341,13 +356,30 @@ export default function TalkPage() {
               <Lola mood={speaking && i === turns.length - 1 ? "happy" : "smug"} size={34} className="mb-1 shrink-0" />
             )}
             <div>
-              <div
-                className={`rounded-2xl px-4 py-2.5 ${t.role === "user" ? "bg-terra text-white" : "card"}`}
-                onClick={() => t.role === "assistant" && !t.streaming && speak(t.content)}
-              >
-                {t.content}
-                {t.streaming && <span className="ml-0.5 inline-block w-2 animate-pulse">▍</span>}
-                {t.role === "assistant" && showEn && t.en && <p className="mt-1 text-sm text-muted">{t.en}</p>}
+              <div className="flex items-end gap-1.5">
+                <div
+                  className={`rounded-2xl px-4 py-2.5 ${t.role === "user" ? "bg-terra text-white" : "card"} ${t.role === "assistant" && t.en ? "cursor-pointer" : ""}`}
+                  onClick={() => t.role === "assistant" && !t.streaming && toggleEn(i)}
+                  title={t.role === "assistant" && t.en ? "Tap for the English" : undefined}
+                >
+                  {t.content}
+                  {t.streaming && <span className="ml-0.5 inline-block w-2 animate-pulse">▍</span>}
+                  {t.role === "assistant" && (showEn || openEn.has(i)) && t.en && (
+                    <p className="anim-card-in mt-1 text-sm text-muted">{t.en}</p>
+                  )}
+                </div>
+                {t.role === "assistant" && !t.streaming && (
+                  <button
+                    onClick={() => {
+                      unlockSpeech();
+                      speak(t.content);
+                    }}
+                    className="mb-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-card text-sm"
+                    aria-label="Hear it again"
+                  >
+                    🔊
+                  </button>
+                )}
               </div>
               {t.correction && <p className="anim-card-in mt-1 rounded-xl bg-saffron/20 px-3 py-1.5 text-sm">💡 {t.correction}</p>}
             </div>

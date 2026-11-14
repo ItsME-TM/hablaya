@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { FinishLink } from "@/components/FinishLink";
 import { comboMultiplier, type GameInfo } from "@/lib/games";
 import { localDay } from "@/lib/progress";
 import { sfx } from "@/lib/sfx";
@@ -53,6 +55,9 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
   const phaseRef = useRef<"ready" | "playing" | "over">("ready");
+  const router = useRouter();
+  /** The finish save in flight, so leaving waits for it and shows up-to-date pages. */
+  const finishSaved = useRef<Promise<void> | null>(null);
 
   useEffect(() => setBest(readBest(game.id)), [game.id]);
 
@@ -78,7 +83,7 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
       }
       sfx.complete();
       // A finished game counts as practice for the day: +XP and streak.
-      fetch("/api/progress", {
+      finishSaved.current = fetch("/api/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -91,10 +96,11 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => setXp(typeof d?.xp === "number" ? d.xp : 0))
-        .catch(() => setXp(0));
+        .catch(() => setXp(0))
+        .finally(() => router.refresh()); // Home (XP, streak, quests) is in the client cache
     }
     setPhase("over");
-  }, [game.id]);
+  }, [game.id, router]);
 
   // Countdown for timed games.
   useEffect(() => {
@@ -241,9 +247,13 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
           </li>
         </ul>
         <div className="mt-6 flex justify-center gap-3">
-          <Link href="/games" className="btn-3d rounded-full border border-line bg-card px-5 py-2.5 font-semibold">
+          <FinishLink
+            href="/games"
+            waitFor={() => finishSaved.current}
+            className="btn-3d rounded-full border border-line bg-card px-5 py-2.5 font-semibold"
+          >
             All games
-          </Link>
+          </FinishLink>
           <button onClick={start} className="btn-3d rounded-full bg-terra px-6 py-2.5 font-semibold text-white">
             Play again
           </button>

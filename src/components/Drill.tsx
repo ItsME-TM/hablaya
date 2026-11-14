@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { FinishLink } from "@/components/FinishLink";
 import { useRouter } from "next/navigation";
 import { normalize, scoreAttempt, wordHints, PASS_SCORE } from "@/lib/score";
 import { sfx } from "@/lib/sfx";
@@ -78,6 +79,8 @@ export function Drill({
   const [saveState, setSaveState] = useState<"queued" | "rejected" | null>(null);
   const [finish, setFinish] = useState<Finish | null>(null);
   const [xpPops, setXpPops] = useState<number[]>([]);
+  /** The finish save in flight, so Continue can wait for it before showing Learn / Home. */
+  const finishSaved = useRef<Promise<void> | null>(null);
   const heartsTouched = useRef(false);
   const replayed = useRef(new Set<string>());
   const placement = useRef(new Map<string, boolean>());
@@ -106,7 +109,7 @@ export function Drill({
     if (!done) return;
     sfx.complete();
     const passedSlugs = [...placement.current].filter(([, ok]) => ok).map(([s]) => s);
-    (async () => {
+    finishSaved.current = (async () => {
       // Answers saved offline must reach the server first: it checks them before giving rewards.
       await flushOutbox();
       const { status, data } = await sendOrQueue<Finish>("/api/progress", {
@@ -301,9 +304,13 @@ export function Drill({
           </section>
         ) : null}
 
-        <Link href={exitHref} className="btn-3d mt-6 block rounded-2xl bg-terra py-3 text-center font-semibold text-white">
+        <FinishLink
+          href={exitHref}
+          waitFor={() => finishSaved.current}
+          className="btn-3d mt-6 block rounded-2xl bg-terra py-3 text-center font-semibold text-white"
+        >
           Continue
-        </Link>
+        </FinishLink>
       </>
     );
   }

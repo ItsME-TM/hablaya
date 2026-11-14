@@ -8,36 +8,81 @@ export const SPANISH_LANG = "es-MX";
 
 /* ---------- Per-device voice settings (synced from the profile by PrefsSync / Settings) ---------- */
 
-export type SpeechPrefs = { lang: string; rate: number };
+/**
+ * `voice` is a chosen voice's voiceURI, or "" for the best match. It stays on this device only:
+ * every device has its own set of voices.
+ */
+export type SpeechPrefs = { lang: string; rate: number; voice: string };
 const PREFS_KEY = "hablaya-prefs";
 
 export function getPrefs(): SpeechPrefs {
-  const fallback = { lang: SPANISH_LANG, rate: 0.9 };
+  const fallback = { lang: SPANISH_LANG, rate: 0.9, voice: "" };
   if (typeof window === "undefined") return fallback;
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
-    return { lang: typeof p?.lang === "string" ? p.lang : fallback.lang, rate: typeof p?.rate === "number" ? p.rate : fallback.rate };
+    return {
+      lang: typeof p?.lang === "string" ? p.lang : fallback.lang,
+      rate: typeof p?.rate === "number" ? p.rate : fallback.rate,
+      voice: typeof p?.voice === "string" ? p.voice : fallback.voice,
+    };
   } catch {
     return fallback;
   }
 }
 
-export function savePrefs(p: SpeechPrefs) {
+/** Saves some of the prefs; the rest keep their current values (PrefsSync only knows lang and rate). */
+export function savePrefs(p: Partial<SpeechPrefs>) {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ ...getPrefs(), ...p }));
   } catch {}
   cachedVoice = null;
 }
 
 let cachedVoice: SpeechSynthesisVoice | null = null;
 
+/** This device's Spanish voices, best match first. */
+export function spanishVoices(lang = getPrefs().lang): SpeechSynthesisVoice[] {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
+  return window.speechSynthesis
+    .getVoices()
+    .filter((v) => v.lang.toLowerCase().startsWith("es"))
+    .sort((a, b) => voiceScore(b, lang) - voiceScore(a, lang));
+}
+
 function pickVoice(): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
   if (cachedVoice) return cachedVoice;
-  const lang = getPrefs().lang;
-  const spanish = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("es"));
-  cachedVoice = spanish.sort((a, b) => voiceScore(b, lang) - voiceScore(a, lang))[0] ?? null;
+  const { lang, voice } = getPrefs();
+  const voices = spanishVoices(lang);
+  cachedVoice = (voice && voices.find((v) => v.voiceURI === voice)) || voices[0] || null;
   return cachedVoice;
+}
+
+/** Spanish voices for a picker; fills in once the browser has loaded them (it does so lazily). */
+export function useSpanishVoices(lang: string): SpeechSynthesisVoice[] {
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const load = () => setVoices(spanishVoices(lang));
+    load();
+    window.speechSynthesis.addEventListener?.("voiceschanged", load);
+    return () => window.speechSynthesis.removeEventListener?.("voiceschanged", load);
+  }, [lang]);
+  return voices;
+}
+
+let unlocked = false;
+/**
+ * Mobile browsers only let a page speak after it has spoken once inside a tap. Talk's replies arrive
+ * after a network wait (outside the tap), so call this from the tap itself: it speaks a silent word,
+ * and every later reply is allowed to play.
+ */
+export function unlockSpeech() {
+  if (unlocked || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  unlocked = true;
+  const u = new SpeechSynthesisUtterance(" ");
+  u.volume = 0;
+  window.speechSynthesis.speak(u);
 }
 
 // Profe Lola is a woman, so prefer the female Spanish voices that ship with Windows, Apple, Android and Chrome.
@@ -80,6 +125,7 @@ export function speak(text: string, rate?: number): Promise<void> {
     u.onend = () => resolve();
     u.onerror = () => resolve();
     window.speechSynthesis.speak(u);
+    window.speechSynthesis.resume(); // Chrome sometimes leaves synthesis paused, so nothing plays
   });
 }
 
@@ -99,6 +145,7 @@ export function speakQueued(text: string, rate?: number): Promise<void> {
     u.onend = () => resolve();
     u.onerror = () => resolve();
     window.speechSynthesis.speak(u);
+    window.speechSynthesis.resume(); // Chrome sometimes leaves synthesis paused, so nothing plays
   });
 }
 

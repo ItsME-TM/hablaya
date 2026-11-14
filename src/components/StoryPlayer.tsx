@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { FinishLink } from "@/components/FinishLink";
 import { useRouter } from "next/navigation";
 import type { Story } from "@/data/stories";
 import { speak } from "@/lib/speech";
@@ -19,6 +20,7 @@ export function StoryPlayer({ story }: { story: Story }) {
   const [xp, setXp] = useState<number | null>(null);
   const startedAt = useRef(Date.now());
   const bottom = useRef<HTMLDivElement>(null);
+  const finishSaved = useRef<Promise<void> | null>(null);
 
   const lastLine = shown - 1;
   const qIndex = story.questions.findIndex((q) => q.afterLine === lastLine);
@@ -51,7 +53,7 @@ export function StoryPlayer({ story }: { story: Story }) {
     const scores = story.questions.map((q, i) => (answers[i] === q.answer ? 100 : 0));
     // Show the XP straight away; the server confirms it (or it's queued when offline).
     setXp(XP.storyBonus);
-    sendOrQueue<{ xp?: number }>("/api/progress", {
+    finishSaved.current = sendOrQueue<{ xp?: number }>("/api/progress", {
       kind: "story",
       slug: story.id,
       scores,
@@ -73,9 +75,13 @@ export function StoryPlayer({ story }: { story: Story }) {
         <p className="mt-1 text-muted">
           {right}/{story.questions.length} questions right{xp !== null ? ` · +${xp} XP` : ""}
         </p>
-        <Link href="/stories" className="btn-3d mt-6 block rounded-2xl bg-terra py-3 font-semibold text-white">
+        <FinishLink
+          href="/stories"
+          waitFor={() => finishSaved.current}
+          className="btn-3d mt-6 block rounded-2xl bg-terra py-3 font-semibold text-white"
+        >
           Continue
-        </Link>
+        </FinishLink>
       </div>
     );
   }
