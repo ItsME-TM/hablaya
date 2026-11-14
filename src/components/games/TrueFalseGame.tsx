@@ -1,12 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
-import { trueFalseRound, type GameItem } from "@/lib/games";
+import { createDeck, trueFalseRound, type GameItem } from "@/lib/games";
+import { loadRecent, rememberPlayed } from "@/lib/gameRecent";
 import { sfx } from "@/lib/sfx";
 import type { GameApi } from "./GameShell";
 
 /** True or False: does this English belong to this Spanish? ← false, → true. */
 export function TrueFalseGame({ pool, api }: { pool: GameItem[]; api: GameApi }) {
-  const [round, setRound] = useState(() => trueFalseRound(pool));
+  const [deck] = useState(() => createDeck(pool, loadRecent(), (i) => rememberPlayed([i.es])));
+  const [round, setRound] = useState(() => trueFalseRound(pool, undefined, deck.next()));
   const [result, setResult] = useState<"right" | "wrong" | null>(null);
 
   function answer(saysTrue: boolean) {
@@ -23,7 +25,7 @@ export function TrueFalseGame({ pool, api }: { pool: GameItem[]; api: GameApi })
     setTimeout(
       () => {
         setResult(null);
-        setRound(trueFalseRound(pool, round.item));
+        setRound(trueFalseRound(pool, round.item, deck.next()));
       },
       ok ? 300 : 1000,
     );

@@ -7,7 +7,7 @@ import { Lola } from "@/components/Lola";
 
 export default async function GamesPage() {
   const { supabase } = await getUser();
-  const { items, fromLessons } = await getGamePool(supabase);
+  const { fromLessons } = await getGamePool(supabase);
 
   return (
     <div>
@@ -18,8 +18,8 @@ export default async function GamesPage() {
         <Lola mood="smug" size={52} />
         <p className="text-sm">
           {fromLessons >= MIN_POOL
-            ? `${items.length} phrases from your lessons are ready to play. Let's see if they stuck.`
-            : `Playing with starter phrases for now. Finish more lessons and your own words join the games.`}
+            ? `${fromLessons} phrases from your lessons, and the ones you miss come up more. Let's see if they stuck.`
+            : `Playing with the first phrases on your path for now. Finish lessons and your own words join in, with the tricky ones coming up more.`}
         </p>
       </div>
 

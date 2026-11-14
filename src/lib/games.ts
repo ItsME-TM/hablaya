@@ -1,10 +1,12 @@
 /** Games: the list, the word pool and round builders. Pure functions, used by server and browser. */
 
 // Relative imports with extensions so the unit tests (plain Node) can load this file too.
-import { LESSONS, UNITS } from "../data/lessons.ts";
+import { LESSONS } from "../data/lessons.ts";
 import { pick, shuffle } from "./exercises.ts";
+import { PASS_SCORE } from "./score.ts";
 
-export type GameItem = { es: string; en: string };
+/** A game phrase. `w` = how often it should come up (1 = normal; see phraseWeight). */
+export type GameItem = { es: string; en: string; w?: number };
 export type GameId = "rush" | "listen" | "memory" | "scramble" | "truefalse" | "speak";
 export type GameInfo = {
   id: GameId;
@@ -93,8 +95,77 @@ export const GAMES: GameInfo[] = [
 
 export const gameById = (id: string) => GAMES.find((g) => g.id === id) ?? null;
 
-/** Below this many phrases from finished lessons, games top up with the first units' phrases. */
+/** Below this many phrases from finished lessons, games top up with the next (simplest unseen) lessons. */
 export const MIN_POOL = 16;
+/** At most this many phrases per game load, drawn by weight, so every visit plays a different mix. */
+export const MAX_POOL = 60;
+/** The newest lessons finished (in path order) come up a little more: they're freshest in memory. */
+const RECENT_LESSONS = 3;
+/** Phrases from lessons not done yet (new learners only) come up a little less than practised ones. */
+const PREVIEW_WEIGHT = 0.8;
+
+/** What the database knows about one phrase (a `user_words` row). */
+export type WordStats = {
+  term: string;
+  times_correct: number;
+  times_wrong: number;
+  interval_days: number;
+  last_score: number | null;
+  next_review: string;
+};
+
+/**
+ * How often a phrase should come up in games (1 = normal). Due and often-missed phrases come up more,
+ * phrases known solidly for weeks come up less, so games practise what the learner actually needs.
+ */
+export function phraseWeight(s: WordStats | undefined, now: number, recentLesson = false): number {
+  let w = 1;
+  if (s) {
+    if (Date.parse(s.next_review) <= now) w += 1.5; // due for review
+    if (s.times_wrong > s.times_correct) w += 1.5; // missed more often than not
+    else if (s.times_wrong > 0) w += 0.5;
+    if (s.last_score !== null && s.last_score < PASS_SCORE) w += 1; // got it wrong last time
+    if (s.interval_days >= 14 && s.times_wrong === 0) w *= 0.4; // solid: just a light refresher
+  }
+  if (recentLesson) w += 0.5;
+  return Math.round(w * 100) / 100;
+}
+
+/**
+ * Random order where heavier phrases tend to come first (weighted shuffle: key = random^(1/weight)).
+ * Phrases in `recent` (played lately on this device) are pushed back so the next game feels new.
+ */
+export function weightedShuffle(items: GameItem[], recent: ReadonlySet<string> = new Set(), rand = Math.random): GameItem[] {
+  return items
+    .map((item) => {
+      const w = Math.max(0.01, (item.w ?? 1) * (recent.has(item.es) ? 0.25 : 1));
+      return { item, key: rand() ** (1 / w) };
+    })
+    .sort((a, b) => b.key - a.key)
+    .map((x) => x.item);
+}
+
+/**
+ * A game's supply of phrases: walks a weighted shuffle so nothing repeats until every phrase has been
+ * shown, then reshuffles (never starting with the phrase just shown). `onDraw` sees each phrase drawn.
+ */
+export function createDeck(items: GameItem[], recent: ReadonlySet<string> = new Set(), onDraw?: (item: GameItem) => void) {
+  let order = weightedShuffle(items, recent);
+  let i = 0;
+  let last: GameItem | null = null;
+  return {
+    next(): GameItem {
+      if (i >= order.length) {
+        order = weightedShuffle(items);
+        i = 0;
+        if (order.length > 1 && order[0].es === last?.es) order.push(order.shift()!);
+      }
+      last = order[i++];
+      onDraw?.(last);
+      return last;
+    },
+  };
+}
 
 function dedupe(items: GameItem[]): GameItem[] {
   const seen = new Set<string>();
@@ -106,31 +177,57 @@ function dedupe(items: GameItem[]): GameItem[] {
   });
 }
 
-/** The phrases games use: everything from lessons the learner has finished, topped up with starter phrases. */
-export function gamePool(doneSlugs: Iterable<string>): { items: GameItem[]; fromLessons: number } {
+/**
+ * The phrases games use, weighted by what the learner knows (see phraseWeight):
+ * - phrases from lessons they've finished, using their review stats from `words`;
+ * - new learners (fewer than MIN_POOL) are topped up from the next lessons on the path, which are the
+ *   simplest ones they haven't done, instead of a fixed starter set;
+ * - at most MAX_POOL per load, drawn by weight, so each visit plays a different mix.
+ */
+export function gamePool(
+  doneSlugs: Iterable<string>,
+  words: WordStats[] = [],
+  now = Date.now(),
+): { items: GameItem[]; fromLessons: number } {
   const done = new Set(doneSlugs);
-  const mine = dedupe(LESSONS.filter((l) => done.has(l.slug)).flatMap((l) => l.items.map(({ es, en }) => ({ es, en }))));
-  if (mine.length >= MIN_POOL) return { items: mine, fromLessons: mine.length };
-  const starterSlugs = new Set(UNITS.slice(0, 2).flatMap((u) => u.slugs));
-  const starter = LESSONS.filter((l) => starterSlugs.has(l.slug)).flatMap((l) => l.items.map(({ es, en }) => ({ es, en })));
-  return { items: dedupe([...mine, ...starter]), fromLessons: mine.length };
+  const stats = new Map(words.map((s) => [s.term.toLowerCase(), s]));
+  const doneLessons = LESSONS.filter((l) => done.has(l.slug)); // path order: easiest first
+  const recent = new Set(doneLessons.slice(-RECENT_LESSONS).map((l) => l.slug));
+  const mine = dedupe(
+    doneLessons.flatMap((l) =>
+      l.items.map(({ es, en }) => ({ es, en, w: phraseWeight(stats.get(es.toLowerCase()), now, recent.has(l.slug)) })),
+    ),
+  );
+  if (mine.length >= MIN_POOL) return { items: weightedShuffle(mine).slice(0, MAX_POOL), fromLessons: mine.length };
+
+  // New learner: whole lessons from the start of the path they haven't done, a few more than needed for variety.
+  const preview: GameItem[] = [];
+  for (const l of LESSONS) {
+    if (mine.length + preview.length >= MIN_POOL * 1.5) break;
+    if (done.has(l.slug)) continue;
+    preview.push(...l.items.map(({ es, en }) => ({ es, en, w: PREVIEW_WEIGHT })));
+  }
+  return { items: dedupe([...mine, ...preview]), fromLessons: mine.length };
 }
 
 /** Points for a right answer: 10 × the combo multiplier (1× → 4× as the streak grows). */
 export const comboMultiplier = (streak: number) => Math.min(4, 1 + Math.floor(streak / 3));
 
-/** One multiple-choice round: show `item`, pick the right `answer` ("en" or "es") from 4 options. */
-export function choiceRound(pool: GameItem[], answer: "en" | "es", avoid?: GameItem) {
+/**
+ * One multiple-choice round: show a phrase, pick the right `answer` ("en" or "es") from 4 options.
+ * `chosen` is the phrase to ask (from a deck); without it one is picked at random, never `avoid`.
+ */
+export function choiceRound(pool: GameItem[], answer: "en" | "es", avoid?: GameItem, chosen?: GameItem) {
   const candidates = pool.length > 1 && avoid ? pool.filter((p) => p.es !== avoid.es) : pool;
-  const item = pick(candidates);
+  const item = chosen ?? pick(candidates);
   const wrong = [...new Set(shuffle(pool.filter((p) => p.es !== item.es)).map((p) => p[answer]))].filter((o) => o !== item[answer]);
   return { item, options: shuffle([item[answer], ...wrong.slice(0, 3)]) };
 }
 
-/** One true/false round: half the time the English really belongs to the Spanish. */
-export function trueFalseRound(pool: GameItem[], avoid?: GameItem) {
+/** One true/false round: half the time the English really belongs to the Spanish. `chosen` as in choiceRound. */
+export function trueFalseRound(pool: GameItem[], avoid?: GameItem, chosen?: GameItem) {
   const candidates = pool.length > 1 && avoid ? pool.filter((p) => p.es !== avoid.es) : pool;
-  const item = pick(candidates);
+  const item = chosen ?? pick(candidates);
   const others = pool.filter((p) => p.en !== item.en);
   const isTrue = others.length === 0 || Math.random() < 0.5;
   return { item, shown: isTrue ? item.en : pick(others).en, isTrue };
@@ -139,13 +236,13 @@ export function trueFalseRound(pool: GameItem[], avoid?: GameItem) {
 /** Spanish without punctuation, lowercased: what Scramble asks the learner to spell. */
 export const scrambleTarget = (es: string) => es.replace(/[¿?¡!.,;:"]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 
-/** Phrases short enough to spell from tiles (up to 3 words, 14 letters), shortest-first mix. */
-export function scrambleWords(pool: GameItem[], n: number): GameItem[] {
+/** Phrases short enough to spell from tiles (up to 3 words, 14 letters), weighted, recently played last. */
+export function scrambleWords(pool: GameItem[], n: number, recent: ReadonlySet<string> = new Set()): GameItem[] {
   const fits = pool.filter((p) => {
     const t = scrambleTarget(p.es);
     return t.replace(/ /g, "").length >= 3 && t.replace(/ /g, "").length <= 14 && t.split(" ").length <= 3;
   });
-  return shuffle(fits.length >= n ? fits : pool).slice(0, n);
+  return weightedShuffle(fits.length >= n ? fits : pool, recent).slice(0, n);
 }
 
 /** The letters of a target (no spaces), shuffled so they never start in the right order. */
@@ -161,10 +258,10 @@ export function scrambleLetters(target: string): string[] {
 
 export type MemoryCard = { id: number; pair: number; text: string; lang: "es" | "en" };
 
-/** `pairs` Spanish/English pairs as a shuffled deck of cards. */
-export function memoryDeck(pool: GameItem[], pairs = 6): MemoryCard[] {
+/** `pairs` Spanish/English pairs (weighted, recently played last) as a shuffled deck of cards. */
+export function memoryDeck(pool: GameItem[], pairs = 6, recent: ReadonlySet<string> = new Set()): MemoryCard[] {
   const chosen: GameItem[] = [];
-  for (const item of shuffle(pool)) {
+  for (const item of weightedShuffle(pool, recent)) {
     if (chosen.length >= pairs) break;
     if (chosen.some((c) => c.en === item.en)) continue; // two cards with the same English would be ambiguous
     chosen.push(item);

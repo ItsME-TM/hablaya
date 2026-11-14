@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { choiceRound, type GameItem } from "@/lib/games";
+import { choiceRound, createDeck, type GameItem } from "@/lib/games";
+import { loadRecent, rememberPlayed } from "@/lib/gameRecent";
 import { speak } from "@/lib/speech";
 import { sfx } from "@/lib/sfx";
 import type { GameApi } from "./GameShell";
@@ -11,7 +12,9 @@ import type { GameApi } from "./GameShell";
  */
 export function ChoiceGame({ pool, api, mode }: { pool: GameItem[]; api: GameApi; mode: "read" | "listen" }) {
   const answer = mode === "read" ? "en" : "es";
-  const [round, setRound] = useState(() => choiceRound(pool, answer));
+  // Weighted, no repeats until every phrase has come up; recently played phrases come last.
+  const [deck] = useState(() => createDeck(pool, loadRecent(), (i) => rememberPlayed([i.es])));
+  const [round, setRound] = useState(() => choiceRound(pool, answer, undefined, deck.next()));
   const [picked, setPicked] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,7 +35,7 @@ export function ChoiceGame({ pool, api, mode }: { pool: GameItem[]; api: GameApi
     setTimeout(
       () => {
         setPicked(null);
-        setRound(choiceRound(pool, answer, round.item));
+        setRound(choiceRound(pool, answer, round.item, deck.next()));
       },
       ok ? 350 : 900,
     );

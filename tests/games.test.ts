@@ -3,11 +3,16 @@ import assert from "node:assert/strict";
 import { LESSONS } from "../src/data/lessons.ts";
 import {
   GAMES,
+  MAX_POOL,
   MIN_POOL,
   choiceRound,
   comboMultiplier,
+  createDeck,
   gameById,
   gamePool,
+  phraseWeight,
+  weightedShuffle,
+  type WordStats,
   memoryBonus,
   memoryDeck,
   scrambleLetters,
@@ -26,16 +31,80 @@ test("six games with unique ids", () => {
   assert.equal(gameById("nope"), null);
 });
 
-test("pool: starter phrases for new learners, own phrases once there are enough", () => {
+test("pool: new learners get the first (simplest) lessons on the path, own phrases once there are enough", () => {
   const fresh = gamePool([]);
   assert.equal(fresh.fromLessons, 0);
   assert.ok(fresh.items.length >= MIN_POOL);
+  const firstLessons = new Set(LESSONS.slice(0, 6).flatMap((l) => l.items.map((i) => i.es)));
+  assert.ok(fresh.items.every((i) => firstLessons.has(i.es)), "only phrases from the start of the path");
+
+  // One lesson done: its phrases plus the next lessons, never skipping ahead past what's needed.
+  const one = gamePool([LESSONS[0].slug]);
+  assert.equal(one.fromLessons, new Set(LESSONS[0].items.map((i) => i.es)).size);
+  assert.ok(LESSONS[0].items.every((i) => one.items.some((p) => p.es === i.es)));
 
   const many = LESSONS.slice(10, 14).map((l) => l.slug);
   const mine = gamePool(many);
   const expected = new Set(LESSONS.slice(10, 14).flatMap((l) => l.items.map((i) => i.es)));
   assert.equal(mine.fromLessons, expected.size);
   assert.ok(mine.items.every((i) => expected.has(i.es)), "only the learner's own phrases");
+});
+
+const NOW = Date.parse("2026-11-14T12:00:00Z");
+const stats = (over: Partial<WordStats> = {}): WordStats => ({
+  term: "x",
+  times_correct: 3,
+  times_wrong: 0,
+  interval_days: 5,
+  last_score: 100,
+  next_review: "2026-12-01T00:00:00Z",
+  ...over,
+});
+
+test("phraseWeight: due and often-missed phrases come up more, solid ones less", () => {
+  const normal = phraseWeight(stats(), NOW);
+  assert.equal(normal, 1);
+  assert.equal(phraseWeight(undefined, NOW), 1);
+  assert.ok(phraseWeight(stats({ next_review: "2026-11-01T00:00:00Z" }), NOW) > normal, "due");
+  assert.ok(phraseWeight(stats({ times_wrong: 5, times_correct: 1, last_score: 40 }), NOW) >= 3, "weak");
+  assert.ok(phraseWeight(stats({ interval_days: 30 }), NOW) < normal, "known for weeks");
+  assert.ok(phraseWeight(stats(), NOW, true) > normal, "newest lesson");
+});
+
+test("pool: weak phrases get heavier weights and the pool is capped", () => {
+  const slugs = LESSONS.slice(0, 20).map((l) => l.slug);
+  const weak = LESSONS[0].items[0].es;
+  const { items, fromLessons } = gamePool(slugs, [stats({ term: weak, times_wrong: 4, times_correct: 0, last_score: 20 })], NOW);
+  assert.ok(fromLessons > MAX_POOL);
+  assert.equal(items.length, MAX_POOL);
+  const heavy = gamePool(slugs.slice(0, 4), [stats({ term: weak, times_wrong: 4, times_correct: 0, last_score: 20 })], NOW);
+  assert.ok((heavy.items.find((i) => i.es === weak)?.w ?? 0) > 2);
+});
+
+test("weightedShuffle: heavy phrases tend to come first, recently played ones last", () => {
+  const items = [{ es: "a", en: "A", w: 5 }, { es: "b", en: "B", w: 1 }, { es: "c", en: "C", w: 1 }];
+  let heavyFirst = 0;
+  let recentLast = 0;
+  for (let r = 0; r < 300; r++) {
+    if (weightedShuffle(items)[0].es === "a") heavyFirst++;
+    if (weightedShuffle(items.map((i) => ({ ...i, w: 1 })), new Set(["b"])).at(-1)?.es === "b") recentLast++;
+  }
+  assert.ok(heavyFirst > 180, `heavy first ${heavyFirst}/300`);
+  assert.ok(recentLast > 150, `recent last ${recentLast}/300`);
+});
+
+test("deck: no repeats until every phrase has come up, never the same phrase twice in a row", () => {
+  const seen: string[] = [];
+  const deck = createDeck(pool, new Set(), (i) => seen.push(i.es));
+  const first = Array.from({ length: pool.length }, () => deck.next().es);
+  assert.equal(new Set(first).size, pool.length);
+  let last = first.at(-1);
+  for (let r = 0; r < pool.length * 3; r++) {
+    const es = deck.next().es;
+    assert.notEqual(es, last);
+    last = es;
+  }
+  assert.equal(seen.length, pool.length * 4);
 });
 
 test("combo multiplier grows every 3 in a row, capped at 4x", () => {

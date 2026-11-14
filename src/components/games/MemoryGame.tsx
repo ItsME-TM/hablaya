@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { memoryBonus, memoryDeck, type GameItem } from "@/lib/games";
+import { loadRecent, rememberPlayed } from "@/lib/gameRecent";
 import { speak } from "@/lib/speech";
 import { sfx } from "@/lib/sfx";
 import type { GameApi } from "./GameShell";
@@ -9,7 +10,11 @@ const PAIRS = 6;
 
 /** Memory Match: flip two cards; a Spanish card and its English meaning stay face up. */
 export function MemoryGame({ pool, api }: { pool: GameItem[]; api: GameApi }) {
-  const [deck] = useState(() => memoryDeck(pool, PAIRS));
+  const [deck] = useState(() => {
+    const cards = memoryDeck(pool, PAIRS, loadRecent());
+    rememberPlayed(cards.filter((c) => c.lang === "es").map((c) => c.text));
+    return cards;
+  });
   const [open, setOpen] = useState<number[]>([]); // card ids face up right now (max 2)
   const [matched, setMatched] = useState<Set<number>>(new Set()); // pair numbers found
   const [moves, setMoves] = useState(0);

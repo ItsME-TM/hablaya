@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { pick } from "@/lib/exercises";
-import type { GameItem } from "@/lib/games";
+import { createDeck, type GameItem } from "@/lib/games";
+import { loadRecent, rememberPlayed } from "@/lib/gameRecent";
 import { PASS_SCORE, scoreAttempt } from "@/lib/score";
 import { speak, useSpeechInput } from "@/lib/speech";
 import { sfx } from "@/lib/sfx";
@@ -10,7 +10,8 @@ import type { GameApi } from "./GameShell";
 
 /** Speak Sprint: English shown, say (or type) it in Spanish. Skip anything you don't know. */
 export function SpeakGame({ pool, api }: { pool: GameItem[]; api: GameApi }) {
-  const [item, setItem] = useState(() => pick(pool));
+  const [deck] = useState(() => createDeck(pool, loadRecent(), (i) => rememberPlayed([i.es])));
+  const [item, setItem] = useState(() => deck.next());
   const [heard, setHeard] = useState<{ text: string; ok: boolean } | null>(null);
   const [typed, setTyped] = useState("");
   const [peek, setPeek] = useState(false);
@@ -19,8 +20,7 @@ export function SpeakGame({ pool, api }: { pool: GameItem[]; api: GameApi }) {
   const listening = state === "listening";
 
   function next() {
-    const others = pool.filter((p) => p.es !== item.es);
-    setItem(pick(others.length ? others : pool));
+    setItem(deck.next());
     setHeard(null);
     setPeek(false);
     setTyped("");

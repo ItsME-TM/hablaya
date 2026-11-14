@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { scrambleLetters, scrambleTarget, scrambleWords, type GameItem } from "@/lib/games";
+import { loadRecent, rememberPlayed } from "@/lib/gameRecent";
 import { normalize } from "@/lib/score";
 import { speak } from "@/lib/speech";
 import { sfx } from "@/lib/sfx";
@@ -10,7 +11,11 @@ const ROUNDS = 8;
 
 /** Scramble: tap (or type) the shuffled letters in order to spell the Spanish. */
 export function ScrambleGame({ pool, api }: { pool: GameItem[]; api: GameApi }) {
-  const [words] = useState(() => scrambleWords(pool, ROUNDS));
+  const [words] = useState(() => {
+    const chosen = scrambleWords(pool, ROUNDS, loadRecent());
+    rememberPlayed(chosen.map((w) => w.es));
+    return chosen;
+  });
   const [index, setIndex] = useState(0);
   const item = words[index];
   const target = useMemo(() => scrambleTarget(item.es), [item]);
