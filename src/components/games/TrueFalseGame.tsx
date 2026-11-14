@@ -14,6 +14,7 @@ export function TrueFalseGame({ pool, api }: { pool: GameItem[]; api: GameApi })
   function answer(saysTrue: boolean) {
     if (result) return;
     const ok = saysTrue === round.isTrue;
+    api.answer(round.item, ok);
     setResult(ok ? "right" : "wrong");
     if (ok) {
       sfx.correct();

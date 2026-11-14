@@ -210,6 +210,41 @@ export function gamePool(
   return { items: dedupe([...mine, ...preview]), fromLessons: mine.length };
 }
 
+/** One answer in a game. `helped` = the learner used a hint or peeked at the answer. */
+export type GameAnswer = { es: string; ok: boolean; helped?: boolean };
+
+/** Games where the learner produces the Spanish (recall); the others only ask them to recognise it. */
+const RECALL_GAMES: readonly GameId[] = ["scramble", "speak"];
+/** Games whose answers update word memory (Memory Match pairs can be found by elimination). */
+export const MEMORY_GAMES: readonly GameId[] = ["rush", "listen", "truefalse", "scramble", "speak"];
+/** Score saved for a phrase missed in a game: below a pass, so it comes back in Review soon. */
+export const GAME_MISS_SCORE = 40;
+/** At most this many phrases from one game update word memory. */
+export const MAX_GAME_ANSWERS = 40;
+
+/**
+ * Turns a game's answers into one score per phrase for word memory:
+ * any miss → GAME_MISS_SCORE; otherwise a clean right answer → 80 (recognition) or 100 (recall);
+ * right only with help → nothing to record. The caller also skips right answers for phrases not yet due.
+ */
+export function summarizeGameAnswers(game: GameId, answers: GameAnswer[]): { es: string; score: number }[] {
+  if (!MEMORY_GAMES.includes(game)) return [];
+  const byPhrase = new Map<string, { missed: boolean; clean: boolean }>();
+  for (const a of answers) {
+    const s = byPhrase.get(a.es) ?? { missed: false, clean: false };
+    if (!a.ok) s.missed = true;
+    else if (!a.helped) s.clean = true;
+    byPhrase.set(a.es, s);
+  }
+  const right = RECALL_GAMES.includes(game) ? 100 : 80;
+  const out: { es: string; score: number }[] = [];
+  for (const [es, s] of byPhrase) {
+    if (s.missed) out.push({ es, score: GAME_MISS_SCORE });
+    else if (s.clean) out.push({ es, score: right });
+  }
+  return out.slice(0, MAX_GAME_ANSWERS);
+}
+
 /** Points for a right answer: 10 × the combo multiplier (1× → 4× as the streak grows). */
 export const comboMultiplier = (streak: number) => Math.min(4, 1 + Math.floor(streak / 3));
 

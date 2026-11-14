@@ -33,6 +33,7 @@ export function SpeakGame({ pool, api }: { pool: GameItem[]; api: GameApi }) {
     if (ok) {
       sfx.correct();
       api.hit(peek ? 10 : 20);
+      api.answer(item, true, peek); // failed tries before this may be the mic mishearing: only the result counts
       setTimeout(next, 700);
     } else {
       sfx.wrong();
@@ -42,6 +43,7 @@ export function SpeakGame({ pool, api }: { pool: GameItem[]; api: GameApi }) {
 
   function skip() {
     api.miss();
+    api.answer(item, false);
     speak(item.es);
     next();
   }

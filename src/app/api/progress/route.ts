@@ -38,9 +38,15 @@ export async function POST(req: Request) {
     .gte("started_at", new Date(now - COOLDOWN_SECONDS * 1000).toISOString());
   if ((recentSessions ?? 0) > 0) return NextResponse.json({ error: "Already counted. Take a breath." }, { status: 429 });
 
-  // Answers saved during this session (with a little slack for slow saves).
+  // Answers saved during this session (with a little slack for slow saves). Game answers (mode "game")
+  // don't count: games aren't checked, so they mustn't unlock lesson crowns, placement or review rewards.
   const windowStart = new Date(now - Math.min(seconds + 120, 3 * 3600) * 1000).toISOString();
-  const { data: recent } = await supabase.from("attempts").select("target, score").gte("created_at", windowStart).limit(500);
+  const { data: recent } = await supabase
+    .from("attempts")
+    .select("target, score")
+    .gte("created_at", windowStart)
+    .neq("mode", "game")
+    .limit(500);
   const attempts = (recent ?? []) as { target: string; score: number }[];
 
   let xp = 0;

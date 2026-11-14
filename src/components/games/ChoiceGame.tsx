@@ -25,6 +25,7 @@ export function ChoiceGame({ pool, api, mode }: { pool: GameItem[]; api: GameApi
     if (picked) return;
     setPicked(option);
     const ok = option === round.item[answer];
+    api.answer(round.item, ok);
     if (ok) {
       sfx.correct();
       api.hit();

@@ -42,6 +42,7 @@ export function ScrambleGame({ pool, api }: { pool: GameItem[]; api: GameApi }) 
       sfx.correct();
       speak(item.es);
       api.hit(helped ? 10 : 30);
+      api.answer(item, true, helped); // a wrong try before this is just a slip: the final result counts
       setTimeout(next, 900);
     } else {
       setState("wrong");
@@ -85,6 +86,7 @@ export function ScrambleGame({ pool, api }: { pool: GameItem[]; api: GameApi }) 
     if (state !== "play") return;
     setState("shown");
     api.miss();
+    api.answer(item, false);
     speak(item.es);
     setTimeout(next, 1600);
   }

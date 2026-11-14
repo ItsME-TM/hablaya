@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FinishLink } from "@/components/FinishLink";
-import { comboMultiplier, type GameInfo } from "@/lib/games";
+import { MEMORY_GAMES, comboMultiplier, type GameAnswer, type GameInfo, type GameItem } from "@/lib/games";
+import { sendOrQueue } from "@/lib/outbox";
 import { localDay } from "@/lib/progress";
 import { sfx } from "@/lib/sfx";
 import { Lola } from "@/components/Lola";
@@ -14,6 +15,8 @@ export type GameApi = {
   hit: (base?: number) => number;
   /** Wrong answer: resets the streak and (in timed games) takes `penaltySeconds` off the clock. */
   miss: (penaltySeconds?: number) => void;
+  /** Records how the learner did on a phrase, for word memory (sent when the game ends). */
+  answer: (item: GameItem, ok: boolean, helped?: boolean) => void;
   /** Adds points without touching the streak (end-of-game bonus). */
   bonus: (points: number) => void;
   /** Ends the game now (for games that run out of rounds). */
@@ -57,7 +60,9 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
   const phaseRef = useRef<"ready" | "playing" | "over">("ready");
   const router = useRouter();
   /** The finish save in flight, so leaving waits for it and shows up-to-date pages. */
-  const finishSaved = useRef<Promise<void> | null>(null);
+  const finishSaved = useRef<Promise<unknown> | null>(null);
+  /** This run's answers per phrase, sent at the end so games also update word memory. */
+  const answers = useRef<GameAnswer[]>([]);
 
   useEffect(() => setBest(readBest(game.id)), [game.id]);
 
@@ -82,8 +87,15 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
         setBest(final);
       }
       sfx.complete();
+      // What the learner got right and wrong updates word memory (queued on the device when offline).
+      const played = answers.current;
+      answers.current = [];
+      const memorySaved =
+        played.length && MEMORY_GAMES.includes(game.id)
+          ? sendOrQueue("/api/game-answers", { game: game.id, answers: played })
+          : Promise.resolve();
       // A finished game counts as practice for the day: +XP and streak.
-      finishSaved.current = fetch("/api/progress", {
+      const progressSaved = fetch("/api/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -96,8 +108,9 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => setXp(typeof d?.xp === "number" ? d.xp : 0))
-        .catch(() => setXp(0))
-        .finally(() => router.refresh()); // Home (XP, streak, quests) is in the client cache
+        .catch(() => setXp(0));
+      // Home (XP, streak, quests) and Review are in the client cache: refresh once both saves are done.
+      finishSaved.current = Promise.allSettled([progressSaved, memorySaved]).then(() => router.refresh());
     }
     setPhase("over");
   }, [game.id, router]);
@@ -114,6 +127,7 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
   }, [phase, game.seconds, finish]);
 
   function start() {
+    answers.current = [];
     scoreRef.current = 0;
     comboRef.current = 0;
     setScore(0);
@@ -153,6 +167,9 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
           endsAt.current -= penaltySeconds * 1000;
           setPop({ key: Date.now(), text: `−${penaltySeconds}s` });
         }
+      },
+      answer(item, ok, helped) {
+        answers.current.push({ es: item.es, ok, helped: !!helped });
       },
       bonus(points) {
         scoreRef.current += points;

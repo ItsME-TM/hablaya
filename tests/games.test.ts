@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import { LESSONS } from "../src/data/lessons.ts";
 import {
   GAMES,
+  GAME_MISS_SCORE,
+  MAX_GAME_ANSWERS,
   MAX_POOL,
   MIN_POOL,
+  summarizeGameAnswers,
   choiceRound,
   comboMultiplier,
   createDeck,
@@ -105,6 +108,30 @@ test("deck: no repeats until every phrase has come up, never the same phrase twi
     last = es;
   }
   assert.equal(seen.length, pool.length * 4);
+});
+
+test("game answers: a miss wins, clean right answers score by game type, help-only answers are dropped", () => {
+  const answers = [
+    { es: "hola", ok: true },
+    { es: "hola", ok: false }, // missed once in the same game
+    { es: "adiós", ok: true },
+    { es: "gracias", ok: true, helped: true },
+    { es: "por favor", ok: true, helped: true },
+    { es: "por favor", ok: true },
+  ];
+  assert.deepEqual(summarizeGameAnswers("rush", answers), [
+    { es: "hola", score: GAME_MISS_SCORE },
+    { es: "adiós", score: 80 },
+    { es: "por favor", score: 80 },
+  ]);
+  assert.equal(summarizeGameAnswers("speak", [{ es: "hola", ok: true }])[0].score, 100, "recall games score higher");
+  assert.deepEqual(summarizeGameAnswers("memory", answers), [], "Memory Match doesn't update word memory");
+  assert.ok(GAME_MISS_SCORE < 75, "a miss is below a pass");
+});
+
+test("game answers are capped per game", () => {
+  const many = Array.from({ length: 100 }, (_, i) => ({ es: `p${i}`, ok: false }));
+  assert.equal(summarizeGameAnswers("truefalse", many).length, MAX_GAME_ANSWERS);
 });
 
 test("combo multiplier grows every 3 in a row, capped at 4x", () => {
