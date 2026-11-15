@@ -79,6 +79,35 @@ export function lastWeek(rows: { day: string; frozen: boolean }[], today: string
 
 export const STREAK_MILESTONES = [7, 30, 100];
 
+/** Longest run of consecutive active (or frozen) days ever. */
+export function longestStreak(days: string[]): number {
+  const sorted = [...new Set(days)].sort();
+  let best = 0;
+  let run = 0;
+  sorted.forEach((d, i) => {
+    run = i > 0 && addDays(sorted[i - 1], 1) === d ? run + 1 : 1;
+    best = Math.max(best, run);
+  });
+  return best;
+}
+
+/** "YYYY-MM" plus n months. */
+export function addMonths(month: string, n: number): string {
+  const total = +month.slice(0, 4) * 12 + (+month.slice(5, 7) - 1) + n;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
+}
+
+/** Calendar cells for a month ("YYYY-MM"), Sunday first: null for the blanks before day 1, then each day. */
+export function monthGrid(month: string): (string | null)[] {
+  const first = new Date(`${month}-01T00:00:00Z`);
+  const blanks = first.getUTCDay();
+  const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return [
+    ...Array.from({ length: blanks }, () => null),
+    ...Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`),
+  ];
+}
+
 /** What Home last showed, saved on the device so finish screens can predict the streak instantly. */
 export type StreakSnapshot = { today: string; streak: number; todayActive: boolean };
 

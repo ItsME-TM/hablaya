@@ -2,13 +2,15 @@ import Link from "next/link";
 import { getUser } from "@/lib/supabase/server";
 import { LESSONS, UNITS } from "@/data/lessons";
 import { BADGES } from "@/lib/badges";
-import { addDays, currentHearts, lastWeek, levelInfo, streakFrom, todayRef } from "@/lib/progress";
+import { addDays, lastWeek, levelInfo, streakFrom, todayRef } from "@/lib/progress";
 import { LolaRoast } from "@/components/LolaRoast";
 import { PrefsSync, SnapshotSync } from "@/components/PrefsSync";
 import { CountUp } from "@/components/CountUp";
 import { DailyQuests } from "@/components/DailyQuests";
 import { SpeakButton } from "@/components/SpeakButton";
 import { wordOfTheDay } from "@/lib/daily";
+import { StreakSheet } from "@/components/StreakSheet";
+import { HeartsSheet } from "@/components/HeartsSheet";
 
 export default async function Home() {
   const { supabase, user } = await getUser();
@@ -37,7 +39,6 @@ export default async function Home() {
   const goal = profile?.daily_goal_xp ?? 30;
   const weekMinutes = Math.round(rows.filter((r) => r.day > addDays(today, -7)).reduce((s, r) => s + r.seconds, 0) / 60);
   const lvl = levelInfo(profile?.xp ?? 0);
-  const hearts = profile ? currentHearts(profile.hearts, profile.hearts_at).hearts : 5;
   const earned = new Set((badges ?? []).map((b) => b.badge as string));
 
   const done = new Set((progress ?? []).filter((p) => p.crowns > 0).map((p) => p.lesson_slug as string));
@@ -59,8 +60,8 @@ export default async function Home() {
           <h1 className="text-2xl font-bold">Vamos a hablar</h1>
         </div>
         <div className="flex items-center gap-2">
-          <span className="rounded-full bg-saffron/20 px-3 py-1.5 text-sm font-bold">🔥 {streak}</span>
-          <span className="rounded-full bg-terra/10 px-3 py-1.5 text-sm font-bold text-terra">❤️ {hearts}</span>
+          <StreakSheet streak={streak} todayActive={todayXp > 0} freezes={profile?.streak_freezes ?? 0} today={today} rows={rows} />
+          <HeartsSheet hearts={profile?.hearts ?? 5} heartsAt={profile?.hearts_at ?? now} due={due ?? 0} />
           <Link href="/settings" aria-label="Settings" className="rounded-full p-1.5 text-xl">
             ⚙️
           </Link>

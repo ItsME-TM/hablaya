@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   addDays,
+  addMonths,
+  longestStreak,
+  monthGrid,
   currentHearts,
   lastWeek,
   levelInfo,
@@ -95,4 +98,22 @@ test("currentHearts reports when the next heart arrives", () => {
   const step = HEART_REGEN_MIN * 60_000;
   assert.equal(currentHearts(3, new Date(start).toISOString(), start + 10_000).nextAt, start + step);
   assert.equal(currentHearts(MAX_HEARTS, new Date(start).toISOString(), start).nextAt, null);
+});
+
+test("longestStreak finds the longest run of days, ignoring order and repeats", () => {
+  assert.equal(longestStreak([]), 0);
+  assert.equal(longestStreak(["2026-11-03", "2026-11-01", "2026-11-02", "2026-11-02", "2026-11-10"]), 3);
+  assert.equal(longestStreak(["2026-12-31", "2027-01-01"]), 2, "across a year");
+});
+
+test("addMonths and monthGrid build calendar months", () => {
+  assert.equal(addMonths("2026-11", 1), "2026-12");
+  assert.equal(addMonths("2026-12", 1), "2027-01");
+  assert.equal(addMonths("2026-01", -1), "2025-12");
+  const nov = monthGrid("2026-11"); // 1 Nov 2026 is a Sunday
+  assert.equal(nov[0], "2026-11-01");
+  assert.equal(nov.length, 30);
+  const feb = monthGrid("2028-02"); // leap year, starts on a Tuesday
+  assert.deepEqual(feb.slice(0, 3), [null, null, "2028-02-01"]);
+  assert.equal(feb.filter(Boolean).length, 29);
 });
