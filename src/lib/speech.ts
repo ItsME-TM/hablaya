@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { haptic } from "./haptics";
 
 /** Spanish variety for voices and recognition. Change to "es-ES" for Spain. */
 export const SPANISH_LANG = "es-MX";
@@ -254,11 +255,13 @@ export function useSpeechInput() {
         rec.onend = () => {
           clearTimeout(silence);
           clearTimeout(maxTimer);
+          haptic("micOff");
           setState("idle");
           resolve(text);
         };
         recRef.current = rec;
         setState("listening");
+        haptic("micOn");
         rec.start();
       });
     }
@@ -273,6 +276,7 @@ export function useSpeechInput() {
           rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
           meterStop.current = startMeter(stream, setLevel);
           rec.onstop = async () => {
+            haptic("micOff");
             meterStop.current?.();
             meterStop.current = null;
             setLevel(0);
@@ -295,6 +299,7 @@ export function useSpeechInput() {
           mediaRef.current = rec;
           resolveRef.current = resolve;
           setState("listening");
+          haptic("micOn");
           rec.start();
           // Safety stop after 8 seconds
           setTimeout(() => rec.state === "recording" && rec.stop(), 8000);

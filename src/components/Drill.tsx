@@ -8,6 +8,7 @@ import { sfx } from "@/lib/sfx";
 import { XP, localDay, MAX_HEARTS, predictStreak } from "@/lib/progress";
 import { flushOutbox, sendOrQueue } from "@/lib/outbox";
 import { loadSnapshot } from "@/lib/snapshot";
+import { haptic } from "@/lib/haptics";
 import { quip, moodFor, type Mood, type Sass } from "@/lib/lola";
 import type { Badge } from "@/lib/badges";
 import type { Exercise } from "@/lib/exercises";
@@ -108,6 +109,9 @@ export function Drill({
   useEffect(() => {
     if (!done) return;
     sfx.complete();
+    // First practice today grows the streak (read before the finish save updates anything).
+    const snap = loadSnapshot();
+    const streakUp = !snap || !(snap.today === localDay() && snap.todayActive);
     const passedSlugs = [...placement.current].filter(([, ok]) => ok).map(([s]) => s);
     finishSaved.current = (async () => {
       // Answers saved offline must reach the server first: it checks them before giving rewards.
@@ -121,7 +125,18 @@ export function Drill({
         hour: new Date().getHours(),
         passedSlugs,
       });
-      if (status === "sent" && data) setFinish(data);
+      if (status === "sent" && data) {
+        setFinish(data);
+        // After the finish drum roll: the biggest reward gets its own pattern.
+        const reward = data.badges?.length
+          ? "badge"
+          : data.crowns !== null && startCrowns !== null && data.crowns > startCrowns
+            ? "crown"
+            : streakUp
+              ? "streak"
+              : null;
+        if (reward) setTimeout(() => haptic(reward), 700);
+      }
       // Home and Learn are in the client cache; refresh them so they show the new progress.
       router.refresh();
     })();
@@ -173,7 +188,7 @@ export function Drill({
       const id = Date.now();
       setXpPops((p) => [...p, id]);
       setTimeout(() => setXpPops((p) => p.filter((x) => x !== id)), 1200);
-    } else sfx.wrong();
+    } else sfx.wrong(score >= 50 ? "almost" : "wrong");
 
     if (practice === "placement" && item.lessonSlug) {
       placement.current.set(item.lessonSlug, (placement.current.get(item.lessonSlug) ?? true) && passed);
@@ -182,6 +197,8 @@ export function Drill({
       if (usesHearts) {
         heartsTouched.current = true;
         setHearts((h) => Math.max(0, h - 1));
+        // A heart thud after the "wrong" buzz; a longer one when it was the last heart.
+        setTimeout(() => haptic(hearts <= 1 ? "noHearts" : "heart"), 260);
       }
       // Mistakes come back once at the end (not in placement).
       if (practice !== "placement" && !replayed.current.has(ex.id)) {

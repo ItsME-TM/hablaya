@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { getPrefs, savePrefs, speak, useSpanishVoices } from "@/lib/speech";
 import { DAILY_GOALS } from "@/lib/progress";
+import { haptic, hapticsEnabled, hapticsSupported, setHapticsEnabled } from "@/lib/haptics";
 import { Lola } from "@/components/Lola";
 
 type Settings = { daily_goal_xp: number; spanish_variety: string; voice_rate: number; sass: string };
@@ -31,6 +32,15 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   /** Chosen voice (voiceURI, "" = automatic). Saved on this device only: each device has its own voices. */
   const [voice, setVoice] = useState("");
   useEffect(() => setVoice(getPrefs().voice), []);
+  /** Vibration on/off and whether this device can vibrate at all. Saved on this device only. */
+  const [buzz, setBuzz] = useState<{ on: boolean; supported: boolean } | null>(null);
+  useEffect(() => setBuzz({ on: hapticsEnabled(), supported: hapticsSupported() }), []);
+
+  function chooseBuzz(on: boolean) {
+    setHapticsEnabled(on);
+    setBuzz((b) => (b ? { ...b, on } : b));
+    if (on) haptic("correct");
+  }
 
   function chooseVoice(uri: string) {
     setVoice(uri);
@@ -119,6 +129,24 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         )}
         <p className="mt-2 text-xs text-muted">
           Tap a voice to hear it. These are the voices on this device; the choice is saved here only.
+        </p>
+      </Group>
+
+      <Group title="Vibration">
+        <div className="grid grid-cols-2 gap-2">
+          <Chip active={!!buzz?.on} onClick={() => chooseBuzz(true)}>
+            <span className="block font-semibold">📳 On</span>
+            <span className="text-xs text-muted">Feel taps, right & wrong</span>
+          </Chip>
+          <Chip active={buzz !== null && !buzz.on} onClick={() => chooseBuzz(false)}>
+            <span className="block font-semibold">🔕 Off</span>
+            <span className="text-xs text-muted">No vibration</span>
+          </Chip>
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          {buzz && !buzz.supported
+            ? "This device or browser can't vibrate."
+            : "Saved on this device. iPhone needs iOS 18 or later, with System Haptics on."}
         </p>
       </Group>
 

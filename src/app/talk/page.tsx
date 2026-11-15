@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SCENARIOS, SCENARIO_GROUPS, TUTOR } from "@/data/lessons";
 import { speak, speakQueued, stopSpeaking, unlockSpeech, useSpeechInput } from "@/lib/speech";
+import { haptic } from "@/lib/haptics";
 import { localDay } from "@/lib/progress";
 import { looksLikeJson, parseTagged, takeSentences, type TalkReply } from "@/lib/talkFormat";
 import { TALK_LEVEL_NAMES, recentPerformance, type TalkLevel } from "@/lib/talkLevel";
@@ -175,6 +176,7 @@ export default function TalkPage() {
           if (looksLikeJson(full)) continue; // model ignored the format: wait for the final reply
           const partial = parseTagged(full);
           if (!partial.es) continue;
+          if (!gotText) haptic("message"); // Lola starts answering
           gotText = true;
           setTurns([...nextTurns, { role: "assistant", content: partial.es, streaming: true }]);
           const { sentences, next } = takeSentences(partial.es, spokenUpTo, partial.esDone);
@@ -188,6 +190,8 @@ export default function TalkPage() {
       // Speak whatever wasn't spoken while streaming (or everything, if nothing streamed).
       const rest = takeSentences(final.reply_es, spokenUpTo <= final.reply_es.length && gotText ? spokenUpTo : 0, true);
       rest.sentences.forEach(say);
+      if (final.correction) setTimeout(() => haptic("nudge"), gotText ? 0 : 400); // she fixed something
+      if (!gotText) haptic("message");
 
       const finalTurns: Turn[] = [...nextTurns, { role: "assistant", content: final.reply_es, en: final.reply_en, correction: final.correction }];
       setTurns(finalTurns);
@@ -198,6 +202,7 @@ export default function TalkPage() {
       setSpeaking(false);
       if (talkModeRef.current && stillHere()) listenAndSend(finalTurns, scenario);
     } catch (err) {
+      haptic("error");
       setError(err instanceof Error ? err.message : "Something went wrong");
       setTurns(nextTurns);
       setSpeaking(false);

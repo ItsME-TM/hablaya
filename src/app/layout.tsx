@@ -3,6 +3,7 @@ import "./globals.css";
 import { Nav } from "@/components/Nav";
 import { RegisterSW } from "@/components/RegisterSW";
 import { InstallHint } from "@/components/InstallHint";
+import { HapticTaps } from "@/components/HapticTaps";
 
 export const metadata: Metadata = {
   title: "HablaYa",
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <InstallHint />
         <Nav />
         <RegisterSW />
+        <HapticTaps />
       </body>
     </html>
   );

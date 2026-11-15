@@ -2,8 +2,10 @@
 
 /**
  * Small feedback sounds made with the Web Audio API (no audio files to download),
- * plus a short vibration where the device supports it (Android; iOS Safari ignores it).
+ * plus a matching haptic pattern (see haptics.ts).
  */
+import { haptic, type HapticName } from "./haptics";
+
 let ctx: AudioContext | null = null;
 
 function audio(): AudioContext | null {
@@ -31,26 +33,24 @@ function tone(freq: number, start: number, duration: number, type: OscillatorTyp
   osc.stop(t + duration + 0.02);
 }
 
-function buzz(pattern: number | number[]) {
-  if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(pattern);
-}
-
 export const sfx = {
   correct() {
     tone(660, 0, 0.12);
     tone(990, 0.09, 0.18);
-    buzz(30);
+    haptic("correct");
   },
-  wrong() {
+  /** `feel` lets "almost right" feel softer than a plain miss. */
+  wrong(feel: HapticName = "wrong") {
     tone(220, 0, 0.18, "triangle", 0.2);
     tone(180, 0.12, 0.22, "triangle", 0.2);
-    buzz([40, 60, 40]);
+    haptic(feel);
   },
   complete() {
     [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.22));
-    buzz([30, 50, 30, 50, 60]);
+    haptic("complete");
   },
   tap() {
     tone(880, 0, 0.04, "sine", 0.08);
+    haptic("select");
   },
 };

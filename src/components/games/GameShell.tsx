@@ -7,6 +7,7 @@ import { MEMORY_GAMES, comboMultiplier, type GameAnswer, type GameInfo, type Gam
 import { sendOrQueue } from "@/lib/outbox";
 import { localDay } from "@/lib/progress";
 import { sfx } from "@/lib/sfx";
+import { haptic } from "@/lib/haptics";
 import { Lola } from "@/components/Lola";
 
 /** What a game can do while it's being played. */
@@ -58,6 +59,8 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
   const phaseRef = useRef<"ready" | "playing" | "over">("ready");
+  /** Last countdown second that ticked (haptics in the final seconds). */
+  const lastTick = useRef(0);
   const router = useRouter();
   /** The finish save in flight, so leaving waits for it and shows up-to-date pages. */
   const finishSaved = useRef<Promise<unknown> | null>(null);
@@ -79,6 +82,7 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
     {
       const final = scoreRef.current;
       const prev = readBest(game.id);
+      const isBest = final > prev && (prev > 0 || final > 0);
       if (final > prev) {
         try {
           localStorage.setItem(bestKey(game.id), String(final));
@@ -87,6 +91,12 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
         setBest(final);
       }
       sfx.complete();
+      // Time's up gets its own buzz before the finish roll; a new best score ends with its own pattern.
+      const timedOut = !!game.seconds && endsAt.current <= Date.now();
+      if (timedOut) {
+        haptic("timeUp");
+        setTimeout(() => haptic(isBest ? "best" : "complete"), 400);
+      } else if (isBest) setTimeout(() => haptic("best"), 600);
       // What the learner got right and wrong updates word memory (queued on the device when offline).
       const played = answers.current;
       answers.current = [];
@@ -113,7 +123,7 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
       finishSaved.current = Promise.allSettled([progressSaved, memorySaved]).then(() => router.refresh());
     }
     setPhase("over");
-  }, [game.id, router]);
+  }, [game.id, game.seconds, router]);
 
   // Countdown for timed games.
   useEffect(() => {
@@ -121,6 +131,11 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
     const id = setInterval(() => {
       const left = Math.max(0, (endsAt.current - Date.now()) / 1000);
       setTimeLeft(left);
+      const sec = Math.ceil(left);
+      if (sec > 0 && sec <= 5 && sec !== lastTick.current) {
+        lastTick.current = sec;
+        haptic("tick");
+      }
       if (left <= 0) finish();
     }, 100);
     return () => clearInterval(id);
@@ -128,6 +143,7 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
 
   function start() {
     answers.current = [];
+    lastTick.current = 0;
     scoreRef.current = 0;
     comboRef.current = 0;
     setScore(0);
@@ -151,6 +167,8 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
       hit(base = 10) {
         const points = base * comboMultiplier(comboRef.current);
         comboRef.current += 1;
+        // Every 3 in a row (when the multiplier goes up): a combo pattern after the "correct" one.
+        if (comboRef.current % 3 === 0) setTimeout(() => haptic("combo"), 180);
         scoreRef.current += points;
         setScore(scoreRef.current);
         setCombo(comboRef.current);
