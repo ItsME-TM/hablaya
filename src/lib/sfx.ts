@@ -13,8 +13,24 @@ function audio(): AudioContext | null {
   const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   if (!ctx) ctx = new Ctor();
-  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  // Safari also has "interrupted" (e.g. after the mic was used): resume from anything but running.
+  if (ctx.state !== "running") ctx.resume().catch(() => {});
   return ctx;
+}
+
+/**
+ * Starts (or wakes) the audio engine inside a real tap. Safari only allows audio to start in a tap, so
+ * without this, sounds that play later (after the mic hears you, when a timer ends) can stay silent.
+ */
+export function unlockAudio() {
+  const ac = audio();
+  if (!ac || ac.state === "running") return;
+  try {
+    const src = ac.createBufferSource();
+    src.buffer = ac.createBuffer(1, 1, 22050);
+    src.connect(ac.destination);
+    src.start(0);
+  } catch {}
 }
 
 function tone(freq: number, start: number, duration: number, type: OscillatorType = "sine", volume = 0.18) {

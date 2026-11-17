@@ -96,6 +96,28 @@ body {
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
+/* iPhone haptics (HapticTaps): invisible label over each button, wired to one hidden switch */
+.haptic-host { position: relative; }
+.haptic-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  cursor: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+:disabled > .haptic-hit { pointer-events: none; }
+#hablaya-haptic-switch {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0.01;
+  pointer-events: none;
+}
+
 /* Chunky pressable button (Duolingo-style 3D press) */
 .btn-3d {
   box-shadow: 0 4px 0 rgb(0 0 0 / 0.18);

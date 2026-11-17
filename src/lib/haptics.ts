@@ -3,9 +3,11 @@
  * each feel different (like Duolingo).
  *
  * - Android (and other browsers with the Vibration API): the pattern as written, in ms (on, off, on, …).
- * - iPhone / iPad (iOS 18+ Safari, also from the Home Screen): there is no Vibration API, but toggling a
- *   hidden `<input type="checkbox" switch>` gives one system "tick". Patterns are played as ticks at the
- *   start of each "on" part (long parts get a second tick so they feel heavier). Older iOS does nothing.
+ * - iPhone / iPad: there is no Vibration API, but toggling an `<input type="checkbox" switch>` plays the
+ *   system "tick" (Safari 17.4+). Since iOS 26.5 only a real finger tap toggling it ticks, so HapticTaps
+ *   lays an invisible label for a shared switch over every button: one tick per tap. Below 26.5, toggling
+ *   it from code also works, so patterns play as ticks at the start of each "on" part (long parts get a
+ *   second tick). Moments that don't come from a tap (a timer, the mic) can't tick on 26.5+.
  * - Can be turned off in Settings (saved on this device only).
  */
 
@@ -104,6 +106,29 @@ function detect(): Engine {
   return ios ? "ios" : "none";
 }
 
+/** iOS / Safari version [major, minor] from the user agent ("Version/26.5", else "OS 18_6"), or null. */
+export function parseIosVersion(ua: string): [number, number] | null {
+  const m = ua.match(/Version\/(\d+)\.(\d+)/) ?? ua.match(/OS (\d+)_(\d+)/);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+
+/** iOS below 26.5 still ticks when the switch is toggled from code (unknown version: try, it's harmless). */
+export function iosCodeTicks(ua: string): boolean {
+  const v = parseIosVersion(ua);
+  return !v || v[0] < 26 || (v[0] === 26 && v[1] < 5);
+}
+
+let codeTicks: boolean | null = null;
+
+/** iPhone / iPad with switch support: HapticTaps puts tick overlays on buttons. */
+export function iosTapOverlay(): boolean {
+  if ((engine ??= detect()) !== "ios" || !hapticsEnabled()) return false;
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.setAttribute("switch", "");
+  return "switch" in input;
+}
+
 /** Does this device give any haptic feedback? (For the Settings switch.) */
 export function hapticsSupported(): boolean {
   return (engine ??= detect()) !== "none";
@@ -135,7 +160,7 @@ export function haptic(name: HapticName) {
   const pattern = HAPTICS[name];
   try {
     if (engine === "vibrate") navigator.vibrate(pattern);
-    else if (engine === "ios") {
+    else if (engine === "ios" && (codeTicks ??= iosCodeTicks(navigator.userAgent))) {
       iosTimers.forEach(clearTimeout);
       iosTimers = [];
       for (const at of iosTicks(pattern)) {
@@ -151,6 +176,7 @@ export function haptic(name: HapticName) {
  * own pattern (e.g. Check → correct) only plays that one.
  */
 export function hapticTap() {
+  if ((engine ??= detect()) === "ios") return; // iPhone: the tap overlay ticks on the real tap
   clearTimeout(pendingTap);
   pendingTap = setTimeout(() => haptic("tap"), 0);
 }
