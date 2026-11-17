@@ -49,6 +49,16 @@ export const sfx = {
     [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.22));
     haptic("complete");
   },
+  /** Rising whoosh + chord for the streak flame. */
+  streak() {
+    [392, 494, 587, 784].forEach((f, i) => tone(f, i * 0.07, 0.3, "triangle", 0.14));
+    tone(1175, 0.3, 0.45, "sine", 0.12);
+  },
+  /** Bright fanfare for goal / level / badge. */
+  fanfare() {
+    [523, 659, 784].forEach((f) => tone(f, 0, 0.18, "square", 0.05));
+    [659, 784, 1047].forEach((f) => tone(f, 0.18, 0.5, "triangle", 0.12));
+  },
   tap() {
     tone(880, 0, 0.04, "sine", 0.08);
     haptic("select");

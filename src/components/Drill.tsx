@@ -9,6 +9,7 @@ import { XP, localDay, MAX_HEARTS, predictStreak } from "@/lib/progress";
 import { flushOutbox, sendOrQueue } from "@/lib/outbox";
 import { loadSnapshot } from "@/lib/snapshot";
 import { haptic } from "@/lib/haptics";
+import { celebrateFinish } from "@/lib/celebrate";
 import { quip, moodFor, type Mood, type Sass } from "@/lib/lola";
 import type { Badge } from "@/lib/badges";
 import type { Exercise } from "@/lib/exercises";
@@ -32,7 +33,17 @@ type Result = {
   mood: Mood;
   line: string;
 };
-type Finish = { xp: number; perfect: boolean; crowns: number | null; streak: number; froze: boolean; badges: Badge[] };
+type Finish = {
+  xp: number;
+  perfect: boolean;
+  crowns: number | null;
+  streak: number;
+  froze: boolean;
+  badges: Badge[];
+  totalXp?: number | null;
+  todayXp?: number | null;
+  goal?: number | null;
+};
 
 const CONFETTI_COLORS = ["var(--color-terra)", "var(--color-saffron)", "var(--color-olive)", "#5b8def", "#e86fa0"];
 const SAID_LABEL: Record<Result["how"], string> = {
@@ -109,9 +120,6 @@ export function Drill({
   useEffect(() => {
     if (!done) return;
     sfx.complete();
-    // First practice today grows the streak (read before the finish save updates anything).
-    const snap = loadSnapshot();
-    const streakUp = !snap || !(snap.today === localDay() && snap.todayActive);
     const passedSlugs = [...placement.current].filter(([, ok]) => ok).map(([s]) => s);
     finishSaved.current = (async () => {
       // Answers saved offline must reach the server first: it checks them before giving rewards.
@@ -127,15 +135,8 @@ export function Drill({
       });
       if (status === "sent" && data) {
         setFinish(data);
-        // After the finish drum roll: the biggest reward gets its own pattern.
-        const reward = data.badges?.length
-          ? "badge"
-          : data.crowns !== null && startCrowns !== null && data.crowns > startCrowns
-            ? "crown"
-            : streakUp
-              ? "streak"
-              : null;
-        if (reward) setTimeout(() => haptic(reward), 700);
+        // Streak / daily goal / level up / badges / mastered lesson: full-screen celebrations after the finish screen.
+        celebrateFinish(data, startCrowns);
       }
       // Home and Learn are in the client cache; refresh them so they show the new progress.
       router.refresh();

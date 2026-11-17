@@ -108,8 +108,85 @@ export function monthGrid(month: string): (string | null)[] {
   ];
 }
 
-/** What Home last showed, saved on the device so finish screens can predict the streak instantly. */
-export type StreakSnapshot = { today: string; streak: number; todayActive: boolean };
+/**
+ * What Home last showed, saved on the device so finish screens can predict the streak instantly
+ * and celebrations can tell what's new (xp / todayXp / goal are missing in older snapshots).
+ */
+export type StreakSnapshot = { today: string; streak: number; todayActive: boolean; xp?: number; todayXp?: number; goal?: number };
+
+/** Combines a new snapshot with the saved one without going backwards (a stale cached page can't undo progress). */
+export function mergeSnapshot(prev: StreakSnapshot | null, next: StreakSnapshot): StreakSnapshot {
+  if (!prev || next.today > prev.today) return next;
+  if (next.today < prev.today) return prev;
+  const max = (a?: number, b?: number) => (a === undefined ? b : b === undefined ? a : Math.max(a, b));
+  return {
+    today: next.today,
+    streak: Math.max(prev.streak, next.streak),
+    todayActive: prev.todayActive || next.todayActive,
+    xp: max(prev.xp, next.xp),
+    todayXp: max(prev.todayXp, next.todayXp),
+    goal: next.goal ?? prev.goal,
+  };
+}
+
+export const STREAK_MILESTONE_SET = new Set(STREAK_MILESTONES);
+
+export type Celebration =
+  | { kind: "streak"; streak: number; milestone: boolean }
+  | { kind: "goal"; goal: number; todayXp: number }
+  | { kind: "level"; level: number }
+  | { kind: "badge"; id: string }
+  | { kind: "mastered"; crowns: number };
+
+/** What a finish (lesson, review, story, game, placement) changed, from the server's reply. */
+export type FinishState = {
+  day: string;
+  streak: number;
+  totalXp: number | null;
+  todayXp: number | null;
+  goal: number | null;
+  badges: string[];
+  crowns: number | null;
+  prevCrowns: number | null;
+};
+
+/**
+ * The celebrations to play after a finish, in order: streak, daily goal, level up, badges, mastered lesson.
+ * `before` is the device snapshot from before (null on a new device: then only the streak can be told,
+ * and only when it just started or there's nothing to compare).
+ */
+export function celebrationsFor(before: StreakSnapshot | null, after: FinishState): Celebration[] {
+  const out: Celebration[] = [];
+  const sameDay = before?.today === after.day;
+  const wasActiveToday = sameDay && before!.todayActive;
+  // Practised for the first time today and the streak is alive: it grew (or started).
+  if (after.streak > 0 && !wasActiveToday) {
+    out.push({ kind: "streak", streak: after.streak, milestone: STREAK_MILESTONE_SET.has(after.streak) });
+  }
+  if (before && after.goal && after.todayXp !== null) {
+    const was = sameDay ? (before.todayXp ?? null) : 0;
+    if (was !== null && was < after.goal && after.todayXp >= after.goal) out.push({ kind: "goal", goal: after.goal, todayXp: after.todayXp });
+  }
+  if (before?.xp !== undefined && after.totalXp !== null) {
+    const level = levelInfo(after.totalXp).level;
+    if (level > levelInfo(before.xp).level) out.push({ kind: "level", level });
+  }
+  for (const id of after.badges) out.push({ kind: "badge", id });
+  if (after.crowns === 5 && (after.prevCrowns ?? 0) < 5) out.push({ kind: "mastered", crowns: 5 });
+  return out;
+}
+
+/** The snapshot after a finish, so the same thing isn't celebrated twice. */
+export function snapshotAfter(before: StreakSnapshot | null, after: FinishState): StreakSnapshot {
+  return mergeSnapshot(before, {
+    today: after.day,
+    streak: after.streak,
+    todayActive: true,
+    xp: after.totalXp ?? undefined,
+    todayXp: after.todayXp ?? undefined,
+    goal: after.goal ?? undefined,
+  });
+}
 
 /**
  * The streak after practising on `day`, from the last Home snapshot.

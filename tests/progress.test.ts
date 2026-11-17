@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {
   addDays,
   addMonths,
+  celebrationsFor,
+  mergeSnapshot,
+  snapshotAfter,
   longestStreak,
   monthGrid,
   currentHearts,
@@ -116,4 +119,50 @@ test("addMonths and monthGrid build calendar months", () => {
   const feb = monthGrid("2028-02"); // leap year, starts on a Tuesday
   assert.deepEqual(feb.slice(0, 3), [null, null, "2028-02-01"]);
   assert.equal(feb.filter(Boolean).length, 29);
+});
+
+const finishOn = (over: Partial<Parameters<typeof celebrationsFor>[1]> = {}) => ({
+  day: "2026-11-17",
+  streak: 4,
+  totalXp: 145,
+  todayXp: 25,
+  goal: 30,
+  badges: [] as string[],
+  crowns: 2,
+  prevCrowns: 1,
+  ...over,
+});
+
+test("celebrations: first practice of the day celebrates the streak, the second one doesn't", () => {
+  const morning = { today: "2026-11-17", streak: 3, todayActive: false, xp: 140, todayXp: 0, goal: 30 };
+  assert.deepEqual(celebrationsFor(morning, finishOn()), [{ kind: "streak", streak: 4, milestone: false }]);
+  const later = snapshotAfter(morning, finishOn());
+  assert.equal(later.todayActive, true);
+  assert.deepEqual(celebrationsFor(later, finishOn({ totalXp: 148, todayXp: 28 })), []);
+  // Yesterday's snapshot: today is a new day.
+  const yesterday = { today: "2026-11-16", streak: 3, todayActive: true, xp: 140, todayXp: 40, goal: 30 };
+  assert.equal(celebrationsFor(yesterday, finishOn())[0].kind, "streak");
+  assert.deepEqual(celebrationsFor(null, finishOn({ streak: 7 }))[0], { kind: "streak", streak: 7, milestone: true });
+});
+
+test("celebrations: goal, level, badges and mastered lessons, in order", () => {
+  const before = { today: "2026-11-17", streak: 4, todayActive: true, xp: 140, todayXp: 20, goal: 30 };
+  const all = celebrationsFor(before, finishOn({ todayXp: 35, totalXp: 155, badges: ["perfect"], crowns: 5, prevCrowns: 4 }));
+  assert.deepEqual(
+    all.map((c) => c.kind),
+    ["goal", "level", "badge", "mastered"],
+  );
+  assert.deepEqual(all[1], { kind: "level", level: 3 }); // 150 XP starts level 3
+  // Goal already reached before: no repeat. Unknown XP (old snapshot): no goal / level guesses.
+  assert.deepEqual(celebrationsFor({ ...before, todayXp: 30 }, finishOn({ todayXp: 40 })), []);
+  assert.deepEqual(celebrationsFor({ today: "2026-11-17", streak: 4, todayActive: true }, finishOn({ todayXp: 40, totalXp: 999 })), []);
+});
+
+test("mergeSnapshot never moves backwards on the same day", () => {
+  const now = { today: "2026-11-17", streak: 4, todayActive: true, xp: 200, todayXp: 40, goal: 30 };
+  const stale = { today: "2026-11-17", streak: 3, todayActive: false, xp: 150, todayXp: 0, goal: 30 };
+  assert.deepEqual(mergeSnapshot(now, stale), now);
+  assert.deepEqual(mergeSnapshot(now, { ...stale, today: "2026-11-16" }), now, "older day ignored");
+  const tomorrow = { today: "2026-11-18", streak: 4, todayActive: false, xp: 200, todayXp: 0, goal: 30 };
+  assert.deepEqual(mergeSnapshot(now, tomorrow), tomorrow);
 });

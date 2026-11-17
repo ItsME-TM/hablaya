@@ -7,6 +7,7 @@ import type { Story } from "@/data/stories";
 import { speak } from "@/lib/speech";
 import { sfx } from "@/lib/sfx";
 import { XP, localDay } from "@/lib/progress";
+import { celebrateFinish, type FinishReply } from "@/lib/celebrate";
 import { sendOrQueue } from "@/lib/outbox";
 import { Lola } from "@/components/Lola";
 
@@ -53,7 +54,7 @@ export function StoryPlayer({ story }: { story: Story }) {
     const scores = story.questions.map((q, i) => (answers[i] === q.answer ? 100 : 0));
     // Show the XP straight away; the server confirms it (or it's queued when offline).
     setXp(XP.storyBonus);
-    finishSaved.current = sendOrQueue<{ xp?: number }>("/api/progress", {
+    finishSaved.current = sendOrQueue<{ xp?: number } & FinishReply>("/api/progress", {
       kind: "story",
       slug: story.id,
       scores,
@@ -62,6 +63,7 @@ export function StoryPlayer({ story }: { story: Story }) {
       hour: new Date().getHours(),
     }).then(({ status, data }) => {
       if (status === "sent" && typeof data?.xp === "number") setXp(data.xp);
+      if (status === "sent") celebrateFinish(data);
       router.refresh();
     });
   }

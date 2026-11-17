@@ -52,7 +52,7 @@ export default async function Home() {
   return (
     <div>
       {profile && <PrefsSync lang={profile.spanish_variety} rate={profile.voice_rate} />}
-      <SnapshotSync today={today} streak={streak} todayActive={todayXp > 0} />
+      <SnapshotSync days={rows} xp={profile?.xp ?? undefined} goal={goal} />
 
       <header className="flex items-center justify-between">
         <div>

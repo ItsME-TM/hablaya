@@ -8,6 +8,7 @@ import { sendOrQueue } from "@/lib/outbox";
 import { localDay } from "@/lib/progress";
 import { sfx } from "@/lib/sfx";
 import { haptic } from "@/lib/haptics";
+import { celebrateFinish } from "@/lib/celebrate";
 import { Lola } from "@/components/Lola";
 
 /** What a game can do while it's being played. */
@@ -117,7 +118,10 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
         }),
       })
         .then((r) => (r.ok ? r.json() : null))
-        .then((d) => setXp(typeof d?.xp === "number" ? d.xp : 0))
+        .then((d) => {
+          setXp(typeof d?.xp === "number" ? d.xp : 0);
+          celebrateFinish(d, null, 1800); // after the results screen has had its moment
+        })
         .catch(() => setXp(0));
       // Home (XP, streak, quests) and Review are in the client cache: refresh once both saves are done.
       finishSaved.current = Promise.allSettled([progressSaved, memorySaved]).then(() => router.refresh());

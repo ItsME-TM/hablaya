@@ -21,6 +21,8 @@ export type HapticName =
   | "streak"
   | "crown"
   | "badge"
+  | "goal"
+  | "levelUp"
   | "combo"
   | "best"
   | "tick"
@@ -44,6 +46,8 @@ export const HAPTICS: Record<HapticName, number[]> = {
   streak: [40, 60, 40, 60, 40, 60, 200], // streak went up
   crown: [30, 30, 30, 30, 30, 30, 30, 120, 260], // new crown level
   badge: [15, 40, 15, 40, 15, 40, 15, 40, 150], // new badge
+  goal: [25, 35, 25, 35, 140], // daily goal reached
+  levelUp: [20, 30, 40, 30, 60, 30, 180], // new level: growing pulses
   combo: [12, 30, 12, 30, 45], // every 3 right in a row in games
   best: [60, 40, 60, 40, 60, 40, 260], // new best score
   tick: [6], // last seconds of a timed game

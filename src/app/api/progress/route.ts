@@ -103,9 +103,24 @@ export async function POST(req: Request) {
     recordActivity(supabase, day, xp, seconds, kind === "lesson" ? 1 : 0),
     supabase.from("sessions").insert({ user_id: user.id, kind, seconds }),
   ]);
-  const { badges, streak } = await checkBadges(supabase, user.id, { day, perfect, hour, extra });
+  const [{ badges, streak }, { data: profile }, { data: todayRow }] = await Promise.all([
+    checkBadges(supabase, user.id, { day, perfect, hour, extra }),
+    supabase.from("profiles").select("xp, daily_goal_xp").maybeSingle(),
+    supabase.from("daily_activity").select("xp").eq("day", day).maybeSingle(),
+  ]);
 
-  return NextResponse.json({ xp, perfect, crowns, streak, froze, badges });
+  // The after-state (total XP, today's XP, goal) lets the browser celebrate what's new: level up, goal reached.
+  return NextResponse.json({
+    xp,
+    perfect,
+    crowns,
+    streak,
+    froze,
+    badges,
+    totalXp: profile?.xp ?? null,
+    todayXp: todayRow?.xp ?? null,
+    goal: profile?.daily_goal_xp ?? null,
+  });
 }
 
 /** Adds a crown (max 5) in one locked DB call, or just marks the lesson done (placement). */
