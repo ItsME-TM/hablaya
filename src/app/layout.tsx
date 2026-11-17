@@ -5,6 +5,7 @@ import { RegisterSW } from "@/components/RegisterSW";
 import { InstallHint } from "@/components/InstallHint";
 import { HapticTaps } from "@/components/HapticTaps";
 import { Celebrations } from "@/components/Celebrations";
+import { AppHealth } from "@/components/AppHealth";
 
 export const metadata: Metadata = {
   title: "HablaYa",
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <RegisterSW />
         <HapticTaps />
         <Celebrations />
+        <AppHealth />
       </body>
     </html>
   );
