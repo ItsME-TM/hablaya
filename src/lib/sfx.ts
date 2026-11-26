@@ -8,6 +8,9 @@ import { haptic, type HapticName } from "./haptics";
 
 let ctx: AudioContext | null = null;
 
+/** How many semitones the "correct" chime can climb during a combo. */
+const MAX_COMBO_STEPS = 7;
+
 function audio(): AudioContext | null {
   if (typeof window === "undefined") return null;
   const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -50,9 +53,12 @@ function tone(freq: number, start: number, duration: number, type: OscillatorTyp
 }
 
 export const sfx = {
-  correct() {
-    tone(660, 0, 0.12);
-    tone(990, 0.09, 0.18);
+  /** `combo` = right answers in a row: each one rings a little higher (capped), like a rising streak. */
+  correct(combo = 1) {
+    const steps = Math.min(Math.max(combo - 1, 0), MAX_COMBO_STEPS);
+    const lift = 2 ** (steps / 12); // one semitone higher per answer in a row
+    tone(660 * lift, 0, 0.12);
+    tone(990 * lift, 0.09, 0.18);
     haptic("correct");
   },
   /** `feel` lets "almost right" feel softer than a plain miss. */

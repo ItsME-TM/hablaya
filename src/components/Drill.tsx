@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { FinishLink } from "@/components/FinishLink";
 import { useRouter } from "next/navigation";
@@ -14,6 +14,8 @@ import { quip, moodFor, type Mood, type Sass } from "@/lib/lola";
 import type { Badge } from "@/lib/badges";
 import type { Exercise } from "@/lib/exercises";
 import { Lola } from "@/components/Lola";
+import { Sheet } from "@/components/Sheet";
+import { CountUp } from "@/components/CountUp";
 import { SpeakExercise } from "@/components/exercises/SpeakExercise";
 import { ChooseExercise } from "@/components/exercises/ChooseExercise";
 import { TilesExercise } from "@/components/exercises/TilesExercise";
@@ -44,6 +46,27 @@ type Finish = {
   todayXp?: number | null;
   goal?: number | null;
 };
+
+/** Right answers in a row that earn a "N in a row!" pill (and every 5 after the last one). */
+const COMBO_MILESTONES = [3, 5, 10];
+const COMBO_REPEAT_EVERY = 5;
+/** From this many in a row the progress bar glows. */
+const COMBO_GLOW_FROM = 3;
+const COMBO_PILL_MS = 1800;
+/** A sliver of fill at the start, so the bar's shine shows from the first exercise. */
+const MIN_PROGRESS_PERCENT = 4;
+
+function isComboMilestone(combo: number) {
+  if (COMBO_MILESTONES.includes(combo)) return true;
+  const last = COMBO_MILESTONES[COMBO_MILESTONES.length - 1];
+  return combo > last && (combo - last) % COMBO_REPEAT_EVERY === 0;
+}
+
+function formatDuration(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
 
 const CONFETTI_COLORS = ["var(--color-terra)", "var(--color-saffron)", "var(--color-olive)", "#5b8def", "#e86fa0"];
 const SAID_LABEL: Record<Result["how"], string> = {
@@ -91,6 +114,14 @@ export function Drill({
   const [saveState, setSaveState] = useState<"queued" | "rejected" | null>(null);
   const [finish, setFinish] = useState<Finish | null>(null);
   const [xpPops, setXpPops] = useState<number[]>([]);
+  const [heartPops, setHeartPops] = useState<number[]>([]);
+  /** Right answers in a row (match exercises don't count either way). */
+  const [combo, setCombo] = useState(0);
+  const [bestCombo, setBestCombo] = useState(0);
+  /** The milestone shown in the "N in a row!" pill, or null. */
+  const [comboPill, setComboPill] = useState<number | null>(null);
+  const [quitOpen, setQuitOpen] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   /** The finish save in flight, so Continue can wait for it before showing Learn / Home. */
   const finishSaved = useRef<Promise<void> | null>(null);
   const heartsTouched = useRef(false);
@@ -111,6 +142,30 @@ export function Drill({
     return () => document.body.classList.remove("drilling");
   }, [done, outOfHearts]);
 
+  // Enter = Continue on the feedback bar (focused buttons handle Enter themselves).
+  useEffect(() => {
+    if (!result || quitOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.target instanceof HTMLButtonElement) return;
+      e.preventDefault();
+      next();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [result, quitOpen]);
+
+  // Escape = the quit question (the sheet closes itself on Escape once open).
+  useEffect(() => {
+    if (done || quitOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") askToQuit();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // askToQuit only reads scores.length, router and exitHref (fixed for this drill).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done, quitOpen, scores.length]);
+
   // Hearts can arrive after the drill starts (static lesson pages load them separately).
   useEffect(() => {
     if (!heartsTouched.current) setHearts(startHearts);
@@ -120,6 +175,7 @@ export function Drill({
   useEffect(() => {
     if (!done) return;
     sfx.complete();
+    setElapsedSeconds(Math.round((Date.now() - startedAt.current) / 1000));
     const passedSlugs = [...placement.current].filter(([, ok]) => ok).map(([s]) => s);
     finishSaved.current = (async () => {
       // Answers saved offline must reach the server first: it checks them before giving rewards.
@@ -185,11 +241,23 @@ export function Drill({
     setScores((s) => [...s, score]);
     setXpEarned((x) => x + (passed ? XP.correct : XP.tried));
     if (passed) {
-      sfx.correct();
+      const newCombo = combo + 1;
+      setCombo(newCombo);
+      setBestCombo((best) => Math.max(best, newCombo));
+      sfx.correct(newCombo);
+      if (isComboMilestone(newCombo)) {
+        setComboPill(newCombo);
+        setTimeout(() => haptic("combo"), 220);
+        setTimeout(() => setComboPill((shown) => (shown === newCombo ? null : shown)), COMBO_PILL_MS);
+      }
       const id = Date.now();
       setXpPops((p) => [...p, id]);
       setTimeout(() => setXpPops((p) => p.filter((x) => x !== id)), 1200);
-    } else sfx.wrong(score >= 50 ? "almost" : "wrong");
+    } else {
+      setCombo(0);
+      setComboPill(null);
+      sfx.wrong(score >= 50 ? "almost" : "wrong");
+    }
 
     if (practice === "placement" && item.lessonSlug) {
       placement.current.set(item.lessonSlug, (placement.current.get(item.lessonSlug) ?? true) && passed);
@@ -198,6 +266,9 @@ export function Drill({
       if (usesHearts) {
         heartsTouched.current = true;
         setHearts((h) => Math.max(0, h - 1));
+        const popId = Date.now();
+        setHeartPops((p) => [...p, popId]);
+        setTimeout(() => setHeartPops((p) => p.filter((x) => x !== popId)), 1000);
         // A heart thud after the "wrong" buzz; a longer one when it was the last heart.
         setTimeout(() => haptic(hearts <= 1 ? "noHearts" : "heart"), 260);
       }
@@ -250,6 +321,15 @@ export function Drill({
     setIndex((i) => i + 1);
   }
 
+  /** Nothing answered yet: just leave. Otherwise ask first, like Duolingo's "Wait, don't go!". */
+  function askToQuit() {
+    if (scores.length === 0) {
+      router.push(exitHref);
+      return;
+    }
+    setQuitOpen(true);
+  }
+
   /* ---------- Out of hearts ---------- */
   if (outOfHearts && !done) {
     const mins = heartsNextAt ? Math.max(1, Math.ceil((heartsNextAt - Date.now()) / 60000)) : 30;
@@ -287,15 +367,25 @@ export function Drill({
           <p className="mt-1 text-muted">{closingLine}</p>
         </div>
 
-        <div className="mt-5 grid grid-cols-3 gap-3">
-          <Stat label="XP" value={`+${xpEarned + (finish?.xp ?? 0)}`} tone="text-saffron" />
-          <Stat label="Accuracy" value={`${accuracy}%`} tone="text-olive" />
-          <Stat
-            label="Streak"
-            value={finish ? `🔥 ${finish.streak}` : predictedStreak !== null ? `🔥 ${predictedStreak}` : "…"}
-            tone="text-terra"
-          />
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="Total XP" tone="text-saffron" delay={0.15}>
+            +<CountUp value={xpEarned + (finish?.xp ?? 0)} />
+          </Stat>
+          <Stat label="Accuracy" tone="text-olive" delay={0.3}>
+            <CountUp value={accuracy} />%
+          </Stat>
+          <Stat label="Time" tone="text-ink" delay={0.45}>
+            ⏱ {formatDuration(elapsedSeconds)}
+          </Stat>
+          <Stat label="Streak" tone="text-terra" delay={0.6}>
+            {finish ? `🔥 ${finish.streak}` : predictedStreak !== null ? `🔥 ${predictedStreak}` : "…"}
+          </Stat>
         </div>
+        {bestCombo >= COMBO_GLOW_FROM && (
+          <p className="anim-rise mt-3 text-center text-sm font-semibold text-saffron" style={{ animationDelay: "0.75s" }}>
+            🔥 Best combo: {bestCombo} in a row
+          </p>
+        )}
 
         {(finish?.crowns ?? predictedCrowns) ? (
           <p className="mt-4 text-center text-sm font-medium">
@@ -340,14 +430,25 @@ export function Drill({
   return (
     <div className={result ? "pb-64" : ""}>
       <header className="flex items-center gap-3">
-        <Link href={exitHref} className="text-2xl leading-none text-muted" aria-label="Quit">
+        <button type="button" onClick={askToQuit} className="text-2xl leading-none text-muted" aria-label="Quit">
           ✕
-        </Link>
-        <div className="h-3 flex-1 overflow-hidden rounded-full bg-line">
-          <div
-            className="h-full rounded-full bg-olive transition-all duration-500 ease-out"
-            style={{ width: `${((index + (result ? 1 : 0)) / queue.length) * 100}%` }}
-          />
+        </button>
+        <div className="relative flex-1">
+          <div className={`h-4 overflow-hidden rounded-full bg-line ${combo >= COMBO_GLOW_FROM ? "anim-combo-glow" : ""}`}>
+            <div
+              className={`progress-fill h-full rounded-full ${combo >= COMBO_GLOW_FROM ? "bg-saffron" : "bg-olive"}`}
+              style={{ width: `${Math.max(MIN_PROGRESS_PERCENT, ((index + (result ? 1 : 0)) / queue.length) * 100)}%` }}
+            />
+          </div>
+          {comboPill !== null && (
+            <span
+              key={comboPill}
+              role="status"
+              className="anim-combo-pop absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-saffron px-3 py-0.5 text-xs font-bold uppercase tracking-wide text-ink shadow"
+            >
+              🔥 {comboPill} in a row!
+            </span>
+          )}
         </div>
         <span className="relative">
           {usesHearts ? (
@@ -357,6 +458,11 @@ export function Drill({
               {index + 1}/{queue.length}
             </span>
           )}
+          {heartPops.map((id) => (
+            <span key={id} className="anim-heart-break absolute -bottom-5 left-0 text-base" aria-hidden>
+              💔
+            </span>
+          ))}
           {xpPops.map((id) => (
             <span key={id} className="anim-float-up absolute -top-1 right-0 whitespace-nowrap text-sm font-bold text-saffron" aria-hidden>
               +{XP.correct} XP
@@ -370,18 +476,23 @@ export function Drill({
       </p>
 
       <div key={ex.id} className="anim-card-in mt-3">
+        {/* Right answers give the card a little bounce, wrong ones a shake. */}
+        <div className={result ? (result.passed ? "anim-answer-bounce" : "anim-shake") : ""}>
         {ex.kind === "speak" && <SpeakExercise item={ex.item} intro={ex.intro} disabled={locked} onAnswer={onAnswer} />}
         {ex.kind === "choose" && <ChooseExercise item={ex.item} options={ex.options} disabled={locked} onAnswer={onAnswer} />}
         {ex.kind === "tiles" && <TilesExercise item={ex.item} tiles={ex.tiles} disabled={locked} onAnswer={onAnswer} />}
         {ex.kind === "listen" && <ListenExercise item={ex.item} disabled={locked} onAnswer={onAnswer} />}
         {ex.kind === "match" && <MatchExercise pairs={ex.pairs} disabled={locked} onDone={onMatchDone} />}
+        </div>
       </div>
 
       {result && (
         <section
-          className="anim-slide-up fixed inset-x-0 bottom-0 z-30 border-t-2 bg-card"
+          className="anim-slide-up fixed inset-x-0 bottom-0 z-30 border-t-2"
           style={{
             borderColor: result.passed ? "var(--color-olive)" : "var(--color-terra)",
+            // A light wash of green / red over the card colour, so the result reads at a glance.
+            background: `color-mix(in srgb, ${result.passed ? "var(--color-olive)" : "var(--color-terra)"} 14%, var(--color-card))`,
             paddingBottom: "calc(env(safe-area-inset-bottom) + 16px)",
           }}
         >
@@ -390,7 +501,13 @@ export function Drill({
               <Lola mood={result.mood} size={52} className="anim-pop shrink-0" />
               <div className="flex-1">
                 <div className="flex items-center justify-between">
-                  <p className={`text-xl font-bold ${result.passed ? "text-olive" : "text-terra"}`}>
+                  <p className={`flex items-center gap-2 text-xl font-bold ${result.passed ? "text-olive" : "text-terra"}`}>
+                    <span
+                      aria-hidden
+                      className={`anim-pop flex h-7 w-7 items-center justify-center rounded-full text-base text-white ${result.passed ? "bg-olive" : "bg-terra"}`}
+                    >
+                      {result.passed ? "✓" : "✕"}
+                    </span>
                     {result.passed ? "¡Correcto!" : result.score >= 50 ? "Casi…" : "Not quite"}
                   </p>
                   {result.how !== "match" && (
@@ -442,14 +559,32 @@ export function Drill({
           </div>
         </section>
       )}
+
+      <Sheet open={quitOpen} onClose={() => setQuitOpen(false)} title="Wait, don't go!">
+        <div className="mt-3 flex items-center gap-3">
+          <Lola mood="sad" size={64} className="shrink-0" />
+          <p className="text-muted">
+            You&apos;re {Math.round((index / queue.length) * 100)}% through. If you quit now, the progress from this{" "}
+            {practice === "review" ? "review" : "lesson"} won&apos;t count.
+          </p>
+        </div>
+        <div className="mt-5 grid gap-3">
+          <button autoFocus onClick={() => setQuitOpen(false)} className="btn-3d rounded-2xl bg-olive py-3 font-semibold text-white">
+            Keep learning
+          </button>
+          <Link href={exitHref} className="rounded-2xl py-2 text-center font-semibold text-terra">
+            End session
+          </Link>
+        </div>
+      </Sheet>
     </div>
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone: string }) {
+function Stat({ label, tone, delay, children }: { label: string; tone: string; delay: number; children: ReactNode }) {
   return (
-    <div className="card p-3 text-center">
-      <p className={`text-xl font-bold ${tone}`}>{value}</p>
+    <div className="card anim-rise p-3 text-center" style={{ animationDelay: `${delay}s` }}>
+      <p className={`text-xl font-bold ${tone}`}>{children}</p>
       <p className="text-xs text-muted">{label}</p>
     </div>
   );

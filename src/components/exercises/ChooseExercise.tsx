@@ -1,13 +1,42 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { speak } from "@/lib/speech";
 import { sfx } from "@/lib/sfx";
 import type { DrillItem } from "@/lib/exercises";
 import type { AnswerFn } from "./types";
 
+function isOwnKeyTarget(target: EventTarget | null) {
+  return target instanceof HTMLButtonElement || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+}
+
 /** Pick the right Spanish phrase for the English prompt. */
 export function ChooseExercise({ item, options, disabled, onAnswer }: { item: DrillItem; options: string[]; disabled: boolean; onAnswer: AnswerFn }) {
   const [picked, setPicked] = useState<string | null>(null);
+
+  function pick(option: string) {
+    sfx.tap();
+    setPicked(option);
+    speak(option);
+  }
+
+  // Keyboard: 1–N picks an answer (the numbers on the buttons), Enter checks it.
+  useEffect(() => {
+    if (disabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isOwnKeyTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      const number = Number(e.key);
+      if (Number.isInteger(number) && number >= 1 && number <= options.length) {
+        pick(options[number - 1]);
+        return;
+      }
+      if (e.key === "Enter" && picked) {
+        e.preventDefault();
+        onAnswer(picked, "choose", { exact: true });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [disabled, options, picked, onAnswer]);
 
   return (
     <div>
@@ -22,11 +51,7 @@ export function ChooseExercise({ item, options, disabled, onAnswer }: { item: Dr
             <button
               key={o}
               disabled={disabled}
-              onClick={() => {
-                sfx.tap();
-                setPicked(o);
-                speak(o);
-              }}
+              onClick={() => pick(o)}
               className={`btn-3d flex items-center gap-3 rounded-2xl border-2 bg-card p-4 text-left text-lg font-medium ${
                 showRight ? "border-olive text-olive" : showWrong ? "border-terra text-terra" : isPicked ? "border-terra" : "border-line"
               }`}

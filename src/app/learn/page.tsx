@@ -4,8 +4,10 @@ import { LESSONS, SECTIONS, UNITS, type Lesson } from "@/data/lessons";
 import { getAiLessons } from "@/lib/lessonSource";
 import { AiLessonForm } from "@/components/AiLessonForm";
 import { Lola } from "@/components/Lola";
+import { PathNodeLink } from "@/components/PathNodeLink";
 
-// Zig-zag offsets (px) for path nodes, like a winding trail.
+// Zig-zag offsets (px) for path nodes, like a winding trail. Applied with `left`, not a transform,
+// so a node's preview card can sit above the nodes after it.
 const OFFSETS = [0, 44, 66, 44, 0, -44, -66, -44];
 
 type Node = { lesson: Lesson; crowns: number; state: "done" | "current" | "locked" };
@@ -163,7 +165,7 @@ function PathUnit({ title, color, nodes, guide }: { title: string; color: string
       </div>
       <ol className="mt-6 flex flex-col items-center gap-5">
         {nodes.map((n, i) => (
-          <li key={n.lesson.slug} style={{ transform: `translateX(${OFFSETS[i % OFFSETS.length]}px)` }} className="flex flex-col items-center">
+          <li key={n.lesson.slug} style={{ left: OFFSETS[i % OFFSETS.length] }} className="relative flex flex-col items-center">
             <PathNode node={n} color={color} />
           </li>
         ))}
@@ -174,41 +176,15 @@ function PathUnit({ title, color, nodes, guide }: { title: string; color: string
 
 function PathNode({ node, color }: { node: Node; color: string }) {
   const { lesson, crowns, state } = node;
-  const circle = (
-    <span
-      className={`btn-3d relative flex h-[72px] w-[72px] items-center justify-center rounded-full text-3xl ${state === "current" ? "listening" : ""}`}
-      style={{
-        background: state === "locked" ? "var(--color-line)" : state === "done" ? "var(--color-olive)" : color,
-        filter: state === "locked" ? "grayscale(1)" : undefined,
-      }}
-    >
-      {state === "locked" ? "🔒" : lesson.emoji}
-      {crowns > 0 && (
-        <span className="absolute -right-1 -top-1 flex h-7 min-w-7 items-center justify-center rounded-full bg-saffron px-1 text-xs font-bold text-ink">
-          👑{crowns}
-        </span>
-      )}
-    </span>
-  );
-
   return (
-    <>
-      {state === "current" && (
-        <span className="anim-pop mb-2 rounded-xl border border-line bg-card px-3 py-1 text-xs font-bold uppercase tracking-wide text-terra">
-          Start
-        </span>
-      )}
-      {state === "locked" ? (
-        <span aria-disabled className="opacity-70">
-          {circle}
-        </span>
-      ) : (
-        // The current lesson is the likely next tap, so fetch it fully in advance.
-        <Link href={`/learn/${lesson.slug}`} aria-label={lesson.title} prefetch={state === "current" ? true : undefined}>
-          {circle}
-        </Link>
-      )}
-      <span className={`mt-2 text-sm font-semibold ${state === "locked" ? "text-muted" : ""}`}>{lesson.title}</span>
-    </>
+    <PathNodeLink
+      slug={lesson.slug}
+      title={lesson.title}
+      emoji={lesson.emoji}
+      phrases={lesson.items.length}
+      crowns={crowns}
+      state={state}
+      color={color}
+    />
   );
 }

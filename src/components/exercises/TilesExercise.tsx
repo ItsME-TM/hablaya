@@ -1,8 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { sfx } from "@/lib/sfx";
 import type { DrillItem } from "@/lib/exercises";
 import type { AnswerFn } from "./types";
+
+function isOwnKeyTarget(target: EventTarget | null) {
+  return target instanceof HTMLButtonElement || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+}
 
 /** Build the Spanish sentence by tapping word tiles in order. */
 export function TilesExercise({ item, tiles, disabled, onAnswer }: { item: DrillItem; tiles: string[]; disabled: boolean; onAnswer: AnswerFn }) {
@@ -19,6 +23,26 @@ export function TilesExercise({ item, tiles, disabled, onAnswer }: { item: Drill
     sfx.tap();
     setChosen((c) => c.filter((x) => x !== i));
   };
+
+  // Keyboard: Backspace takes back the last tile, Enter checks.
+  useEffect(() => {
+    if (disabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isOwnKeyTarget(e.target)) return;
+      if (e.key === "Backspace" && chosen.length) {
+        e.preventDefault();
+        sfx.tap();
+        setChosen((c) => c.slice(0, -1));
+        return;
+      }
+      if (e.key === "Enter" && chosen.length) {
+        e.preventDefault();
+        onAnswer(chosen.map((i) => tiles[i]).join(" "), "tiles", { exact: true });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [disabled, chosen, tiles, onAnswer]);
 
   return (
     <div>
