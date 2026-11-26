@@ -10,15 +10,14 @@ import { PathNodeLink } from "@/components/PathNodeLink";
 // so a node's preview card can sit above the nodes after it.
 const OFFSETS = [0, 44, 66, 44, 0, -44, -66, -44];
 
-type Node = { lesson: Lesson; crowns: number; state: "done" | "current" | "locked" };
+type Node = { lesson: Lesson; crowns: number; legendary: boolean; state: "done" | "current" | "locked" };
+type ProgressRow = { lesson_slug: string; crowns: number; legendary?: boolean };
 
 export default async function LearnPage() {
   const { supabase } = await getUser();
-  const [{ data: progress }, aiLessons] = await Promise.all([
-    supabase.from("lesson_progress").select("lesson_slug, crowns"),
-    getAiLessons(supabase),
-  ]);
-  const crowns = new Map((progress ?? []).map((p) => [p.lesson_slug as string, p.crowns as number]));
+  const [progress, aiLessons] = await Promise.all([loadProgress(supabase), getAiLessons(supabase)]);
+  const crowns = new Map(progress.map((p) => [p.lesson_slug, p.crowns]));
+  const legendary = new Set(progress.filter((p) => p.legendary).map((p) => p.lesson_slug));
   const bySlug = new Map(LESSONS.map((l) => [l.slug, l]));
 
   // The first unfinished lesson on the path is "current"; everything after it is locked.
@@ -31,12 +30,12 @@ export default async function LearnPage() {
         .filter((l): l is Lesson => !!l)
         .map((lesson): Node => {
           const c = crowns.get(lesson.slug) ?? 0;
-          if (c > 0) return { lesson, crowns: c, state: "done" };
+          if (c > 0) return { lesson, crowns: c, legendary: legendary.has(lesson.slug), state: "done" };
           if (!foundCurrent) {
             foundCurrent = true;
-            return { lesson, crowns: 0, state: "current" };
+            return { lesson, crowns: 0, legendary: false, state: "current" };
           }
-          return { lesson, crowns: 0, state: "locked" };
+          return { lesson, crowns: 0, legendary: false, state: "locked" };
         }),
     }));
     const nodes = units.flatMap((u) => u.nodes);
@@ -47,9 +46,9 @@ export default async function LearnPage() {
   });
   const aiNodes: Node[] = aiLessons.map((lesson) => {
     const c = crowns.get(lesson.slug) ?? 0;
-    return { lesson, crowns: c, state: c > 0 ? "done" : "current" };
+    return { lesson, crowns: c, legendary: legendary.has(lesson.slug), state: c > 0 ? "done" : "current" };
   });
-  const anyDone = (progress ?? []).length > 0;
+  const anyDone = progress.length > 0;
   const doneTotal = sections.reduce((n, s) => n + s.done, 0);
   const now = sections.find((s) => s.state === "current");
 
@@ -144,6 +143,14 @@ export default async function LearnPage() {
   );
 }
 
+/** Path progress. Falls back to the columns before migration 0004 (no `legendary`) so the path still loads. */
+async function loadProgress(supabase: Awaited<ReturnType<typeof getUser>>["supabase"]): Promise<ProgressRow[]> {
+  const withLegendary = await supabase.from("lesson_progress").select("lesson_slug, crowns, legendary");
+  if (!withLegendary.error) return (withLegendary.data ?? []) as ProgressRow[];
+  const basic = await supabase.from("lesson_progress").select("lesson_slug, crowns");
+  return (basic.data ?? []) as ProgressRow[];
+}
+
 function ProgressBar({ done, total }: { done: number; total: number }) {
   return (
     <div className="mt-3 h-2 overflow-hidden rounded-full bg-line">
@@ -175,9 +182,10 @@ function PathUnit({ title, color, nodes, guide }: { title: string; color: string
 }
 
 function PathNode({ node, color }: { node: Node; color: string }) {
-  const { lesson, crowns, state } = node;
+  const { lesson, crowns, legendary, state } = node;
   return (
     <PathNodeLink
+      legendary={legendary}
       slug={lesson.slug}
       title={lesson.title}
       emoji={lesson.emoji}

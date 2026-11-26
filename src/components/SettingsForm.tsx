@@ -7,7 +7,10 @@ import { DAILY_GOALS } from "@/lib/progress";
 import { haptic, hapticsEnabled, hapticsSupported, setHapticsEnabled } from "@/lib/haptics";
 import { Lola } from "@/components/Lola";
 
-type Settings = { daily_goal_xp: number; spanish_variety: string; voice_rate: number; sass: string };
+type Settings = { daily_goal_xp: number; spanish_variety: string; voice_rate: number; sass: string; display_name: string };
+
+/** Longest name shown in leagues. */
+const MAX_NAME_LENGTH = 24;
 
 const VARIETIES = [
   { value: "es-MX", label: "🇲🇽 Latin America" },
@@ -148,6 +151,27 @@ export function SettingsForm({ initial }: { initial: Settings }) {
             ? "This device or browser can't vibrate."
             : "Saved on this device. iPhone needs iOS 18 or later, with System Haptics on."}
         </p>
+      </Group>
+
+      <Group title="Name in leagues">
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            update({ display_name: s.display_name.trim().slice(0, MAX_NAME_LENGTH) });
+          }}
+        >
+          <input
+            value={s.display_name}
+            onChange={(e) => setS({ ...s, display_name: e.target.value })}
+            maxLength={MAX_NAME_LENGTH}
+            placeholder="Learner"
+            autoComplete="nickname"
+            className="min-w-0 flex-1 rounded-2xl border-2 border-line bg-card px-3 py-2.5 outline-none focus:border-terra"
+          />
+          <button className="btn-3d rounded-2xl bg-terra px-4 font-semibold text-white">Save</button>
+        </form>
+        <p className="mt-1 text-xs text-muted">Other learners in your weekly league see this name and your weekly XP.</p>
       </Group>
 
       <Group title="Profe Lola's attitude">

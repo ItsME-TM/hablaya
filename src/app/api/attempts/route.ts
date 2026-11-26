@@ -6,7 +6,8 @@ import { recordActivity, safeDay } from "@/lib/awards";
 import { oneOf, optStr, readJson, str } from "@/lib/validate";
 
 const MODES = ["speak", "type", "choose", "tiles", "listen"] as const;
-const PRACTICES = ["learn", "review", "placement"] as const;
+// "legendary" runs use their own lives in the browser, so they never cost hearts.
+const PRACTICES = ["learn", "review", "placement", "legendary"] as const;
 
 /**
  * Saves an attempt and updates the word's spaced-repetition schedule (one locked DB call),

@@ -9,6 +9,11 @@ const TABS = [
   { href: "/talk", label: "Talk", icon: "💬" },
   { href: "/games", label: "Games", icon: "🎮" },
 ];
+/** Extra sidebar entries on wider screens (phones reach these from Home). */
+const SIDEBAR_EXTRA = [
+  { href: "/leagues", label: "Leagues", icon: "🏆" },
+  { href: "/shop", label: "Shop", icon: "💎" },
+];
 
 export function Nav() {
   const path = usePathname();
@@ -24,10 +29,11 @@ export function Nav() {
         🗣️ Habla<span className="text-terra">Ya</span>
       </Link>
       <ul className="mx-auto flex max-w-md justify-around md:mx-0 md:max-w-none md:flex-col md:gap-1 md:px-3">
-        {TABS.map((t) => {
+        {[...TABS, ...SIDEBAR_EXTRA].map((t) => {
           const active = t.href === "/" ? path === "/" : path.startsWith(t.href);
+          const sidebarOnly = SIDEBAR_EXTRA.includes(t);
           return (
-            <li key={t.href} className="flex-1 md:flex-none">
+            <li key={t.href} className={sidebarOnly ? "hidden md:block" : "flex-1 md:flex-none"}>
               <Link
                 href={t.href}
                 aria-current={active ? "page" : undefined}

@@ -7,7 +7,7 @@ import { haptic } from "@/lib/haptics";
 import { sfx } from "@/lib/sfx";
 import { Lola } from "@/components/Lola";
 
-const CONFETTI_COLORS = ["var(--color-terra)", "var(--color-saffron)", "var(--color-olive)", "#5b8def", "#e86fa0"];
+const CONFETTI_COLORS = ["var(--color-terra)", "var(--color-saffron)", "var(--color-olive)", "var(--color-sky)", "var(--color-lavender)"];
 
 /**
  * Full-screen celebrations after a finish (Duolingo-style), one after another: streak, daily goal,

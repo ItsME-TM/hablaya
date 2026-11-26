@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { lessonMode } from "@/lib/exercises";
 import { sfx } from "@/lib/sfx";
+import { LEGENDARY_CROWNS } from "@/lib/rewards";
 
 export type PathNodeState = "done" | "current" | "locked";
 
-const MAX_CROWNS = 5;
+const MAX_CROWNS = LEGENDARY_CROWNS;
 const MODE_TEXT = {
   learn: { label: "New lesson", action: "Start" },
   practice: { label: "Practice", action: "Practise" },
@@ -16,6 +17,7 @@ const MODE_TEXT = {
 /**
  * One lesson circle on the Learn path. Tapping it opens a small preview card (like Duolingo) instead of
  * jumping straight in; the current lesson scrolls into view when the page opens.
+ * Mastered lessons (5 crowns) offer the legendary run; passing it turns the node lavender with a 🏆.
  */
 export function PathNodeLink({
   slug,
@@ -23,6 +25,7 @@ export function PathNodeLink({
   emoji,
   phrases,
   crowns,
+  legendary = false,
   state,
   color,
 }: {
@@ -31,6 +34,7 @@ export function PathNodeLink({
   emoji: string;
   phrases: number;
   crowns: number;
+  legendary?: boolean;
   state: PathNodeState;
   color: string;
 }) {
@@ -66,7 +70,8 @@ export function PathNodeLink({
 
   const mastered = crowns >= MAX_CROWNS;
   const mode = MODE_TEXT[lessonMode(crowns)];
-  const background = state === "locked" ? "var(--color-line)" : state === "done" ? "var(--color-olive)" : color;
+  const background =
+    state === "locked" ? "var(--color-line)" : legendary ? "var(--color-lavender)" : state === "done" ? "var(--color-olive)" : color;
 
   return (
     <div ref={rootRef} className="relative flex flex-col items-center">
@@ -86,7 +91,7 @@ export function PathNodeLink({
         {state === "locked" ? "🔒" : emoji}
         {crowns > 0 && (
           <span className="absolute -right-1 -top-1 flex h-7 min-w-7 items-center justify-center rounded-full bg-saffron px-1 text-xs font-bold text-ink">
-            👑{crowns}
+            {legendary ? "🏆" : `👑${crowns}`}
           </span>
         )}
       </button>
@@ -103,7 +108,7 @@ export function PathNodeLink({
           ) : (
             <>
               <p className="mt-1 text-sm text-white/90">
-                {mastered ? "Mastered 👑" : mode.label} · {phrases} phrases
+                {legendary ? "Legendary 🏆" : mastered ? "Mastered 👑" : mode.label} · {phrases} phrases
               </p>
               <div className="mt-2 flex gap-1" aria-label={`${crowns} of ${MAX_CROWNS} crowns`}>
                 {Array.from({ length: MAX_CROWNS }, (_, i) => (
@@ -119,6 +124,14 @@ export function PathNodeLink({
               >
                 {mastered ? "Practise again" : mode.action}
               </Link>
+              {mastered && (
+                <Link
+                  href={`/learn/${slug}?legendary=1`}
+                  className="btn-3d mt-2 block rounded-xl bg-lavender py-2 text-center font-bold text-white ring-2 ring-white/60"
+                >
+                  {legendary ? "🏆 Legendary again" : "🏆 Go legendary"}
+                </Link>
+              )}
             </>
           )}
         </div>

@@ -15,7 +15,7 @@ export type { Lesson, LessonItem };
  */
 const DATA: SectionData[] = [S1, S2, S3, S4, S5, S6];
 
-const UNIT_COLORS = ["var(--color-terra)", "var(--color-olive)", "var(--color-terra-dark)"];
+const UNIT_COLORS = ["var(--color-terra)", "var(--color-olive)", "var(--color-sky)", "var(--color-lavender)"];
 
 export type Unit = { title: string; color: string; section: number; slugs: string[] };
 export type Section = { id: number; title: string; cefr: string; blurb: string; units: Unit[] };

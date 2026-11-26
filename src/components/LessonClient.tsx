@@ -4,7 +4,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { poolFor, type Lesson } from "@/data/lessons";
 import { getLesson } from "@/lib/lessonSource";
-import { buildLessonExercises, lessonMode, type Exercise } from "@/lib/exercises";
+import { buildLegendaryExercises, buildLessonExercises, lessonMode, type Exercise } from "@/lib/exercises";
+import { LEGENDARY_CROWNS, xpMultiplier } from "@/lib/rewards";
 import { currentHearts } from "@/lib/progress";
 import type { Sass } from "@/lib/lola";
 import { Drill } from "@/components/Drill";
@@ -17,6 +18,7 @@ type Me = { hearts: number; heartsNextAt: number | null; sass: Sass; crowns: num
  * AI lessons, hearts, sass and crowns are loaded here in parallel with the user's own session.
  * The lesson starts as soon as its phrases and crown level are ready; hearts update the moment they arrive.
  * The crown level decides how hard the exercises are (see buildLessonExercises).
+ * `?legendary=1` on a mastered lesson (5 crowns) runs the legendary version instead (buildLegendaryExercises).
  */
 const MODE_LABEL = { learn: "", practice: " · Practice", challenge: " · Challenge" } as const;
 
@@ -27,10 +29,28 @@ export function LessonClient({ slug, starter }: { slug: string; starter: Lesson 
   const [me, setMe] = useState<Me | null>(null);
   // Times this lesson was completed; null until known.
   const [crowns, setCrowns] = useState<number | null>(null);
+  /** Asked for the legendary run (read from the URL after mount: the page itself is static). */
+  const [wantsLegendary, setWantsLegendary] = useState(false);
+  /** 2 while a double-XP boost runs. */
+  const [multiplier, setMultiplier] = useState(1);
+  const legendary = wantsLegendary && (crowns ?? 0) >= LEGENDARY_CROWNS;
+
+  useEffect(() => {
+    setWantsLegendary(new URLSearchParams(window.location.search).get("legendary") === "1");
+  }, []);
 
   useEffect(() => {
     const supabase = createClient();
     let cancelled = false;
+
+    // Before migration 0004 there is no wallets table: the read just fails and XP shows as normal.
+    supabase
+      .from("wallets")
+      .select("xp_boost_until")
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) setMultiplier(xpMultiplier(data?.xp_boost_until ?? null));
+      });
 
     if (!starter) {
       getLesson(supabase, slug).then((l) => {
@@ -64,8 +84,9 @@ export function LessonClient({ slug, starter }: { slug: string; starter: Lesson 
   useEffect(() => {
     if (!lesson || crowns === null) return;
     const items = lesson.items.map((i) => ({ ...i, lessonSlug: lesson.slug }));
-    setExercises(buildLessonExercises(items, [...items, ...poolFor(lesson.slug)], crowns));
-  }, [lesson, crowns]);
+    const pool = [...items, ...poolFor(lesson.slug)];
+    setExercises(legendary ? buildLegendaryExercises(items, pool) : buildLessonExercises(items, pool, crowns));
+  }, [lesson, crowns, legendary]);
 
   if (missing) {
     return (
@@ -83,9 +104,10 @@ export function LessonClient({ slug, starter }: { slug: string; starter: Lesson 
   return (
     <Drill
       exercises={exercises}
-      practice="learn"
+      practice={legendary ? "legendary" : "learn"}
       slug={lesson.slug}
-      title={`${lesson.emoji} ${lesson.title}${MODE_LABEL[lessonMode(crowns ?? 0)]}`}
+      title={legendary ? `🏆 ${lesson.title} · Legendary` : `${lesson.emoji} ${lesson.title}${MODE_LABEL[lessonMode(crowns ?? 0)]}`}
+      xpMultiplier={multiplier}
       hearts={me?.hearts}
       heartsNextAt={me?.heartsNextAt ?? null}
       sass={me?.sass ?? "spicy"}

@@ -1,8 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { HEART_REGEN_MIN, MAX_HEARTS, currentHearts } from "@/lib/progress";
 import { Sheet } from "@/components/Sheet";
+import { shopItem } from "@/lib/rewards";
+import { buyItem } from "@/lib/buy";
+import { sfx } from "@/lib/sfx";
+
+const REFILL = shopItem("heart_refill");
 
 const clock = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -13,8 +19,22 @@ const clock = (ms: number) => {
  * The ❤️ chip on Home. Hearts refill on their own (one every 30 min), so the count and the countdown
  * update live here. Tapping it opens the hearts panel: how many, when the next one comes, how they work.
  */
-export function HeartsSheet({ hearts: saved, heartsAt, due }: { hearts: number; heartsAt: string; due: number }) {
+export function HeartsSheet({
+  hearts: saved,
+  heartsAt,
+  due,
+  gems = null,
+}: {
+  hearts: number;
+  heartsAt: string;
+  due: number;
+  /** Gem balance, or null when the shop isn't set up (then the refill button is hidden). */
+  gems?: number | null;
+}) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [refilling, setRefilling] = useState(false);
+  const [refillMessage, setRefillMessage] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const { hearts, nextAt } = currentHearts(saved, heartsAt, now);
   const full = hearts >= MAX_HEARTS;
@@ -25,6 +45,20 @@ export function HeartsSheet({ hearts: saved, heartsAt, due }: { hearts: number; 
     const id = setInterval(() => setNow(Date.now()), open ? 1000 : 30_000);
     return () => clearInterval(id);
   }, [open, full]);
+
+  async function refill() {
+    setRefilling(true);
+    const result = await buyItem("heart_refill");
+    setRefilling(false);
+    setRefillMessage(result.ok ? null : result.message);
+    if (!result.ok) {
+      sfx.wrong();
+      return;
+    }
+    sfx.fanfare();
+    setOpen(false);
+    router.refresh();
+  }
 
   const fullAt = nextAt ? nextAt + (MAX_HEARTS - hearts - 1) * HEART_REGEN_MIN * 60_000 : null;
 
@@ -88,8 +122,23 @@ export function HeartsSheet({ hearts: saved, heartsAt, due }: { hearts: number; 
           </li>
         </ul>
 
+        {!full && gems !== null && (
+          <div className="mt-5">
+            <button
+              onClick={refill}
+              disabled={refilling || gems < REFILL.price}
+              className="btn-3d w-full rounded-full bg-lavender px-4 py-2.5 font-semibold text-white disabled:opacity-40"
+            >
+              {refilling ? "…" : `❤️ Refill now · 💎 ${REFILL.price}`}
+            </button>
+            <p className="mt-1 text-center text-xs text-muted">
+              {refillMessage ?? (gems < REFILL.price ? `You have 💎 ${gems}. Finish lessons to earn more.` : `You have 💎 ${gems}.`)}
+            </p>
+          </div>
+        )}
+
         {!full && (
-          <div className="mt-5 grid grid-cols-2 gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2">
             {due > 0 ? (
               <Link href="/review" className="btn-3d rounded-full bg-terra px-4 py-2.5 text-center font-semibold text-white">
                 🔁 Review for a heart

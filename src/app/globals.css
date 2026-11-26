@@ -1,25 +1,39 @@
 @import "tailwindcss";
 
+/*
+ * Soft theme: cloud background, coral primary (also "wrong"), mint success, honey XP, sky + lavender extras.
+ * Token names are kept from the first theme (terra / olive / saffron) so every class recolours from here.
+ * White text on terra / olive / sky / lavender stays at contrast 3.4+ (bold button text).
+ */
 @theme {
-  --color-paper: #fbf6ee;
+  --color-paper: #f5f7fb;
   --color-card: #ffffff;
-  --color-ink: #2b2118;
-  --color-muted: #7a6a5c;
-  --color-line: #eadfce;
-  --color-terra: #c8553d;
-  --color-terra-dark: #a8432e;
-  --color-saffron: #f2a541;
-  --color-olive: #4f8a6e;
+  --color-ink: #1f2738;
+  --color-muted: #64708a;
+  --color-line: #e3e8f1;
+  --color-terra: #e2604f;
+  --color-terra-dark: #c94f3e;
+  --color-saffron: #f5a83b;
+  --color-olive: #1f9d75;
+  --color-sky: #3d8fd9;
+  --color-lavender: #7262e8;
   --font-sans: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
+/* Dark: deep blue-grey surfaces, accents a touch brighter so they read on them. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-paper: #1c1712;
-    --color-card: #28211a;
-    --color-ink: #f6ece0;
-    --color-muted: #b3a291;
-    --color-line: #3a3027;
+    --color-paper: #121722;
+    --color-card: #1a2130;
+    --color-ink: #e8edf5;
+    --color-muted: #97a3b8;
+    --color-line: #2a3344;
+    --color-terra: #ef7a68;
+    --color-terra-dark: #d9604f;
+    --color-saffron: #f7b955;
+    --color-olive: #34c08f;
+    --color-sky: #5aa6ee;
+    --color-lavender: #9283f5;
   }
 }
 
@@ -40,11 +54,13 @@ body {
   background: var(--color-card);
   border: 1px solid var(--color-line);
   border-radius: 1.25rem;
+  /* A very soft lift so cards float off the background instead of sitting flat on it. */
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 14px rgb(16 24 40 / 0.04);
 }
 
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgb(200 85 61 / 0.5); }
-  100% { box-shadow: 0 0 0 22px rgb(200 85 61 / 0); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-terra) 50%, transparent); }
+  100% { box-shadow: 0 0 0 22px color-mix(in srgb, var(--color-terra) 0%, transparent); }
 }
 .listening { animation: pulse-ring 1.2s ease-out infinite; }
 
@@ -120,12 +136,12 @@ body {
 
 /* Chunky pressable button (Duolingo-style 3D press) */
 .btn-3d {
-  box-shadow: 0 4px 0 rgb(0 0 0 / 0.18);
+  box-shadow: 0 4px 0 rgb(16 24 40 / 0.16);
   transition: transform 0.06s, box-shadow 0.06s;
 }
 .btn-3d:active:not(:disabled) {
   transform: translateY(3px);
-  box-shadow: 0 1px 0 rgb(0 0 0 / 0.18);
+  box-shadow: 0 1px 0 rgb(16 24 40 / 0.16);
 }
 
 /* Page area. Phones: full width under the bottom tab bar. md+: beside the 14rem sidebar. */
@@ -181,8 +197,8 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
   background: rgb(255 255 255 / 0.35);
 }
 @keyframes combo-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(242 165 65 / 0); }
-  50% { box-shadow: 0 0 12px 2px rgb(242 165 65 / 0.55); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-saffron) 0%, transparent); }
+  50% { box-shadow: 0 0 12px 2px color-mix(in srgb, var(--color-saffron) 55%, transparent); }
 }
 .anim-combo-glow { animation: combo-glow 1.4s ease-in-out infinite; }
 @keyframes combo-pop {

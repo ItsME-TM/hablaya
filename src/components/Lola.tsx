@@ -90,7 +90,7 @@ export function Lola({ mood = "happy", size = 48, className = "" }: { mood?: Moo
       <circle cx="33" cy="62" r="4" fill="#e8907a" opacity="0.6" />
       <circle cx="67" cy="62" r="4" fill="#e8907a" opacity="0.6" />
       {/* flower */}
-      <circle cx="74" cy="30" r="6" fill="#c8553d" />
+      <circle cx="74" cy="30" r="6" fill="var(--color-terra)" />
       <circle cx="74" cy="30" r="2" fill="#f2a541" />
       {brows}
       {eyes}

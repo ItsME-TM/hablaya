@@ -11,6 +11,7 @@ import { SpeakButton } from "@/components/SpeakButton";
 import { wordOfTheDay } from "@/lib/daily";
 import { StreakSheet } from "@/components/StreakSheet";
 import { HeartsSheet } from "@/components/HeartsSheet";
+import { boostMinutesLeft, leagueTier, weekStart } from "@/lib/rewards";
 
 export default async function Home() {
   const { supabase, user } = await getUser();
@@ -30,6 +31,14 @@ export default async function Home() {
       supabase.from("user_badges").select("badge"),
       supabase.from("user_words").select("term, translation, times_wrong").gt("times_wrong", 0).order("times_wrong", { ascending: false }).limit(5),
     ]);
+  // Gems and leagues come from migration 0004; before it runs both reads fail and those bits stay hidden.
+  const [wallet, standings] = await Promise.all([
+    supabase.from("wallets").select("gems, xp_boost_until").maybeSingle(),
+    supabase.rpc("league_standings"),
+  ]);
+  const gems = wallet.error ? null : (wallet.data?.gems ?? 0);
+  const boostLeft = wallet.error ? 0 : boostMinutesLeft(wallet.data?.xp_boost_until ?? null);
+  const leagueRows = standings.error ? null : ((standings.data ?? []) as { place: number; xp: number; is_me: boolean; tier: number; week_start: string }[]);
 
   const rows = (activity ?? []) as { day: string; xp: number; seconds: number; frozen: boolean }[];
   const today = todayRef(rows.map((r) => r.day));
@@ -39,6 +48,7 @@ export default async function Home() {
   const goal = profile?.daily_goal_xp ?? 30;
   const weekMinutes = Math.round(rows.filter((r) => r.day > addDays(today, -7)).reduce((s, r) => s + r.seconds, 0) / 60);
   const lvl = levelInfo(profile?.xp ?? 0);
+  const myLeague = leagueRows?.find((r) => r.is_me && r.week_start >= weekStart(today)) ?? null;
   const earned = new Set((badges ?? []).map((b) => b.badge as string));
 
   const done = new Set((progress ?? []).filter((p) => p.crowns > 0).map((p) => p.lesson_slug as string));
@@ -61,12 +71,24 @@ export default async function Home() {
         </div>
         <div className="flex items-center gap-2">
           <StreakSheet streak={streak} todayActive={todayXp > 0} freezes={profile?.streak_freezes ?? 0} today={today} rows={rows} />
-          <HeartsSheet hearts={profile?.hearts ?? 5} heartsAt={profile?.hearts_at ?? now} due={due ?? 0} />
+          <HeartsSheet hearts={profile?.hearts ?? 5} heartsAt={profile?.hearts_at ?? now} due={due ?? 0} gems={gems} />
+          {gems !== null && (
+            <Link href="/shop" aria-label={`${gems} gems. Open the shop`} className="rounded-full bg-lavender/15 px-3 py-1.5 text-sm font-bold text-lavender">
+              💎 {gems}
+            </Link>
+          )}
           <Link href="/settings" aria-label="Settings" className="rounded-full p-1.5 text-xl">
             ⚙️
           </Link>
         </div>
       </header>
+
+      {boostLeft > 0 && (
+        <Link href="/learn" className="anim-pop mt-4 flex items-center justify-between rounded-2xl bg-saffron/25 px-4 py-2.5 text-sm font-semibold">
+          <span>⚡ Double XP is on · {boostLeft} min left</span>
+          <span className="text-muted">Use it ›</span>
+        </Link>
+      )}
 
       {/* Daily goal + main call to action: stacked on phones, side by side on wider screens. */}
       <div className="md:mt-5 md:grid md:grid-cols-2 md:gap-4">
@@ -114,7 +136,7 @@ export default async function Home() {
             <li key={d.day} className="flex flex-col items-center gap-1">
               <span
                 className={`flex h-9 w-9 items-center justify-center rounded-full text-base ${
-                  d.state === "active" ? "bg-saffron/30" : d.state === "frozen" ? "bg-[#5b8def]/20" : "bg-line"
+                  d.state === "active" ? "bg-saffron/30" : d.state === "frozen" ? "bg-sky/20" : "bg-line"
                 } ${d.isToday ? "ring-2 ring-terra" : ""}`}
               >
                 {d.state === "active" ? "🔥" : d.state === "frozen" ? "❄️" : ""}
@@ -124,6 +146,21 @@ export default async function Home() {
           ))}
         </ul>
       </section>
+
+      {leagueRows && (
+        <Link href="/leagues" className="card mt-4 flex items-center gap-3 p-4">
+          <span className="text-3xl">{myLeague ? leagueTier(myLeague.tier).emoji : "🏆"}</span>
+          <div className="flex-1">
+            <p className="font-semibold">{myLeague ? `${leagueTier(myLeague.tier).name} League` : "Weekly league"}</p>
+            <p className="text-sm text-muted">
+              {myLeague
+                ? `#${myLeague.place} of ${leagueRows.length} · ${myLeague.xp} XP this week`
+                : "Earn XP to join this week's league"}
+            </p>
+          </div>
+          <span className="text-muted">›</span>
+        </Link>
+      )}
 
       <DailyQuests />
 

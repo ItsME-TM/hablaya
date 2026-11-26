@@ -50,14 +50,15 @@ npm install
 
 ### 2. Set up Supabase
 1. Create a free project at https://supabase.com.
-2. Open **SQL Editor** and run these three files **in order** (paste each file's contents, then click **Run**):
+2. Open **SQL Editor** and run these four files **in order** (paste each file's contents, then click **Run**):
    | File | What it adds |
    |---|---|
    | `supabase/migrations/0001_init.sql` | Tables for words, attempts, lessons, conversations; security rules; auto-created profiles |
    | `supabase/migrations/0002_progress.sql` | XP, streaks, hearts, badges, lesson path progress, settings |
    | `supabase/migrations/0003_atomic.sql` | Safe saving functions. **The app can't save answers without this.** |
+   | `supabase/migrations/0004_gems_leagues.sql` | Gems + shop, weekly leagues, legendary lessons, double-XP boost. Without it those features stay hidden. |
 
-   All three are safe to run again if you're not sure whether you already did.
+   All four are safe to run again if you're not sure whether you already did.
 3. **Authentication → URL Configuration**
    - **Site URL:** `http://localhost:3000` (change it to your Vercel URL later)
    - **Redirect URLs:** add `http://localhost:3000/auth/callback` (and later `https://YOUR-APP.vercel.app/auth/callback`)

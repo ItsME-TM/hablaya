@@ -91,6 +91,15 @@ export function buildLessonExercises(items: DrillItem[], pool: DrillItem[], crow
   return out;
 }
 
+/**
+ * Legendary: the hardest run of a mastered lesson. Every phrase twice, recall only (no multiple choice,
+ * no match round to rest on), in shuffled order.
+ */
+export function buildLegendaryExercises(items: DrillItem[], pool: DrillItem[]): Exercise[] {
+  const all = pool.length >= 4 ? pool : [...pool, ...items];
+  return shuffle([...items, ...items]).map((item) => recall(item, all));
+}
+
 /** Review: recall-focused, a random exercise type per due word, then a match round. */
 export function buildReviewExercises(items: DrillItem[], pool: DrillItem[]): Exercise[] {
   const all = pool.length >= 4 ? pool : [...pool, ...items];

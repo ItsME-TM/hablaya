@@ -6,7 +6,7 @@ export default async function SettingsPage() {
   const { supabase, user } = await getUser();
   const { data: profile } = await supabase
     .from("profiles")
-    .select("daily_goal_xp, spanish_variety, voice_rate, sass")
+    .select("daily_goal_xp, spanish_variety, voice_rate, sass, display_name")
     .maybeSingle();
 
   return (
@@ -24,6 +24,7 @@ export default async function SettingsPage() {
           spanish_variety: profile?.spanish_variety ?? "es-MX",
           voice_rate: profile?.voice_rate ?? 0.9,
           sass: profile?.sass ?? "spicy",
+          display_name: profile?.display_name ?? "",
         }}
       />
     </div>

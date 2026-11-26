@@ -196,7 +196,7 @@ export function StreakSheet({
                   }}
                   aria-label={`${dayName(day)}: ${s === "active" ? "practised" : s === "frozen" ? "streak freeze" : "no practice"}`}
                   className={`relative flex h-9 items-center justify-center text-sm tabular-nums ${
-                    s === "active" ? "bg-saffron/35 font-bold" : s === "frozen" ? "bg-[#5b8def]/20 font-bold" : ""
+                    s === "active" ? "bg-saffron/35 font-bold" : s === "frozen" ? "bg-sky/20 font-bold" : ""
                   } ${joinLeft ? "rounded-l-none" : "rounded-l-full"} ${joinRight ? "rounded-r-none" : "rounded-r-full"} ${
                     future ? "text-muted/50" : ""
                   }`}

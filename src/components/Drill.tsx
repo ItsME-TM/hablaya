@@ -10,6 +10,7 @@ import { flushOutbox, sendOrQueue } from "@/lib/outbox";
 import { loadSnapshot } from "@/lib/snapshot";
 import { haptic } from "@/lib/haptics";
 import { celebrateFinish } from "@/lib/celebrate";
+import { LEGENDARY_LIVES } from "@/lib/rewards";
 import { quip, moodFor, type Mood, type Sass } from "@/lib/lola";
 import type { Badge } from "@/lib/badges";
 import type { Exercise } from "@/lib/exercises";
@@ -25,7 +26,8 @@ import type { AnswerFn, AnswerMode } from "@/components/exercises/types";
 
 export type { DrillItem } from "@/lib/exercises";
 
-type Practice = "learn" | "review" | "placement";
+/** "legendary" = the hard run of a mastered lesson: own lives, no retries, no mistake replays, no hearts. */
+type Practice = "learn" | "review" | "placement" | "legendary";
 type Result = {
   transcript: string;
   how: AnswerMode | "match";
@@ -45,6 +47,11 @@ type Finish = {
   totalXp?: number | null;
   todayXp?: number | null;
   goal?: number | null;
+  /** Gems earned by this finish, the new balance, and a double-XP boost it started (minutes). */
+  gems?: number;
+  gemsTotal?: number | null;
+  boostMinutes?: number;
+  legendary?: boolean;
 };
 
 /** Right answers in a row that earn a "N in a row!" pill (and every 5 after the last one). */
@@ -68,7 +75,7 @@ function formatDuration(totalSeconds: number) {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
-const CONFETTI_COLORS = ["var(--color-terra)", "var(--color-saffron)", "var(--color-olive)", "#5b8def", "#e86fa0"];
+const CONFETTI_COLORS = ["var(--color-terra)", "var(--color-saffron)", "var(--color-olive)", "var(--color-sky)", "var(--color-lavender)"];
 const SAID_LABEL: Record<Result["how"], string> = {
   speak: "You said",
   type: "You typed",
@@ -93,6 +100,7 @@ export function Drill({
   heartsNextAt = null,
   sass = "spicy",
   crowns: startCrowns = null,
+  xpMultiplier = 1,
 }: {
   exercises: Exercise[];
   practice: Practice;
@@ -103,6 +111,8 @@ export function Drill({
   sass?: Sass;
   /** Current crowns for this lesson, to predict the new crown level instantly. */
   crowns?: number | null;
+  /** 2 while a double-XP boost runs (the server doubles the real XP; this keeps the numbers on screen honest). */
+  xpMultiplier?: number;
 }) {
   const router = useRouter();
   const [queue, setQueue] = useState(exercises);
@@ -131,16 +141,22 @@ export function Drill({
 
   const usesHearts = practice === "learn";
   const outOfHearts = usesHearts && hearts <= 0 && !result;
+  const isLegendary = practice === "legendary";
+  const [misses, setMisses] = useState(0);
+  const livesLeft = LEGENDARY_LIVES - misses;
+  // Shown after the feedback bar of the last miss is closed.
+  const legendaryFailed = isLegendary && livesLeft <= 0 && !result;
+  const correctXp = XP.correct * xpMultiplier;
   const ex = queue[index];
   const done = index >= queue.length;
   const exitHref = practice === "review" ? "/" : "/learn";
 
   // Focus mode: hide the tab bar while drilling.
   useEffect(() => {
-    if (done || outOfHearts) return;
+    if (done || outOfHearts || legendaryFailed) return;
     document.body.classList.add("drilling");
     return () => document.body.classList.remove("drilling");
-  }, [done, outOfHearts]);
+  }, [done, outOfHearts, legendaryFailed]);
 
   // Enter = Continue on the feedback bar (focused buttons handle Enter themselves).
   useEffect(() => {
@@ -181,7 +197,8 @@ export function Drill({
       // Answers saved offline must reach the server first: it checks them before giving rewards.
       await flushOutbox();
       const { status, data } = await sendOrQueue<Finish>("/api/progress", {
-        kind: practice === "learn" ? "lesson" : practice,
+        kind: practice === "learn" || isLegendary ? "lesson" : practice,
+        legendary: isLegendary,
         slug,
         scores,
         seconds: Math.round((Date.now() - startedAt.current) / 1000),
@@ -239,7 +256,7 @@ export function Drill({
       line: quip(passed ? "correct" : score >= 50 ? "close" : "wrong", sass),
     });
     setScores((s) => [...s, score]);
-    setXpEarned((x) => x + (passed ? XP.correct : XP.tried));
+    setXpEarned((x) => x + (passed ? XP.correct : XP.tried) * xpMultiplier);
     if (passed) {
       const newCombo = combo + 1;
       setCombo(newCombo);
@@ -272,8 +289,12 @@ export function Drill({
         // A heart thud after the "wrong" buzz; a longer one when it was the last heart.
         setTimeout(() => haptic(hearts <= 1 ? "noHearts" : "heart"), 260);
       }
-      // Mistakes come back once at the end (not in placement).
-      if (practice !== "placement" && !replayed.current.has(ex.id)) {
+      if (isLegendary) {
+        setMisses((m) => m + 1);
+        setTimeout(() => haptic(livesLeft <= 1 ? "noHearts" : "heart"), 260);
+      }
+      // Mistakes come back once at the end (not in placement or legendary).
+      if (practice !== "placement" && !isLegendary && !replayed.current.has(ex.id)) {
         replayed.current.add(ex.id);
         setQueue((q) => [...q, { ...ex, id: `${ex.id}-again` }]);
       }
@@ -330,6 +351,27 @@ export function Drill({
     setQuitOpen(true);
   }
 
+  /* ---------- Legendary run lost ---------- */
+  if (legendaryFailed && !done) {
+    return (
+      <div className="card anim-pop mt-8 p-6 text-center">
+        <Lola mood="sad" size={96} className="mx-auto" />
+        <h2 className="mt-3 text-2xl font-bold">So close! 💜</h2>
+        <p className="mt-2 text-muted">
+          Legendary allows only {LEGENDARY_LIVES - 1} mistakes. Your crowns are safe. Have another go when you&apos;re ready.
+        </p>
+        <div className="mt-6 flex justify-center gap-3">
+          <Link href="/learn" className="btn-3d rounded-full border border-line bg-card px-5 py-2.5 font-semibold">
+            Back to path
+          </Link>
+          <button onClick={() => window.location.reload()} className="btn-3d rounded-full bg-lavender px-5 py-2.5 font-semibold text-white">
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   /* ---------- Out of hearts ---------- */
   if (outOfHearts && !done) {
     const mins = heartsNextAt ? Math.max(1, Math.ceil((heartsNextAt - Date.now()) / 60000)) : 30;
@@ -363,7 +405,7 @@ export function Drill({
         ))}
         <div className="anim-pop mt-6 text-center">
           <Lola mood={perfect ? "shocked" : "proud"} size={110} className="mx-auto" />
-          <h2 className="mt-2 text-2xl font-bold">{perfect ? "¡Perfecto!" : "¡Muy bien!"}</h2>
+          <h2 className="mt-2 text-2xl font-bold">{isLegendary ? "🏆 ¡Legendario!" : perfect ? "¡Perfecto!" : "¡Muy bien!"}</h2>
           <p className="mt-1 text-muted">{closingLine}</p>
         </div>
 
@@ -394,6 +436,16 @@ export function Drill({
           </p>
         ) : null}
         {finish?.froze && <p className="mt-2 text-center text-sm">❄️ A streak freeze saved your streak yesterday.</p>}
+        {finish?.gems ? (
+          <p className="anim-rise mt-3 text-center font-semibold text-lavender" style={{ animationDelay: "0.9s" }}>
+            +{finish.gems} 💎 gems{typeof finish.gemsTotal === "number" ? <span className="text-muted"> · {finish.gemsTotal} total</span> : null}
+          </p>
+        ) : null}
+        {finish?.boostMinutes ? (
+          <p className="anim-rise mt-2 text-center font-semibold text-saffron" style={{ animationDelay: "1s" }}>
+            ⚡ Perfect lesson! Double XP for the next {finish.boostMinutes} minutes.
+          </p>
+        ) : null}
 
         {finish?.badges?.length ? (
           <section className="card anim-pop mt-5 p-4">
@@ -451,8 +503,20 @@ export function Drill({
           )}
         </div>
         <span className="relative">
+          {xpMultiplier > 1 && (
+            <span className="mr-2 rounded-full bg-saffron/30 px-2 py-0.5 text-xs font-bold" title="Double XP is on">
+              ⚡{xpMultiplier}×
+            </span>
+          )}
           {usesHearts ? (
             <span className={`text-sm font-bold text-terra ${result && !result.passed ? "anim-shake" : ""}`}>❤️ {hearts}</span>
+          ) : isLegendary ? (
+            <span
+              className={`text-sm font-bold tracking-tight ${result && !result.passed ? "anim-shake" : ""}`}
+              aria-label={`${Math.max(0, livesLeft)} of ${LEGENDARY_LIVES} lives`}
+            >
+              {Array.from({ length: LEGENDARY_LIVES }, (_, i) => (i < livesLeft ? "💜" : "🤍")).join("")}
+            </span>
           ) : (
             <span className="text-sm text-muted">
               {index + 1}/{queue.length}
@@ -465,7 +529,7 @@ export function Drill({
           ))}
           {xpPops.map((id) => (
             <span key={id} className="anim-float-up absolute -top-1 right-0 whitespace-nowrap text-sm font-bold text-saffron" aria-hidden>
-              +{XP.correct} XP
+              +{correctXp} XP
             </span>
           ))}
         </span>
@@ -543,7 +607,7 @@ export function Drill({
             {saveState === "rejected" && <p className="mt-1 text-xs text-terra">Couldn&apos;t save this one.</p>}
 
             <div className="mt-4 flex gap-3">
-              {!result.passed && (!usesHearts || hearts > 0) && (
+              {!result.passed && !isLegendary && (!usesHearts || hearts > 0) && (
                 <button onClick={retry} className="btn-3d flex-1 rounded-2xl border border-line bg-card py-3 font-semibold">
                   Try again
                 </button>
