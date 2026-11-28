@@ -152,7 +152,15 @@ body {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
 /* iPhone haptics (HapticTaps): invisible label over each button, wired to one hidden switch */
-.haptic-host { position: relative; }
+/*
+ * The label must stay inside its button. A class added from JS (the old `haptic-host`) didn't hold: React owns
+ * className and rewrote it when a tab became active, so that tab's label grew over the whole fixed tab bar and
+ * swallowed every tap. CSS keeps any element holding a label positioned instead. Zero specificity in the lowest
+ * layer, so buttons that are absolute / fixed / relative on purpose keep their own position.
+ */
+@layer base {
+  :where(:has(> .haptic-hit)) { position: relative; }
+}
 .haptic-hit {
   position: absolute;
   inset: 0;

@@ -61,7 +61,8 @@ function startOverlays(): () => void {
   const ensure = (el: Element) => {
     if (!wants(el)) return;
     for (const c of el.children) if (c.classList.contains("haptic-hit")) return;
-    if (getComputedStyle(el).position === "static") (el as HTMLElement).classList.add("haptic-host");
+    // No class is added to the host: React owns className and would drop it, letting the label escape and
+    // cover other buttons (it covered the whole tab bar). globals.css positions any element holding a label.
     const label = document.createElement("label");
     label.htmlFor = SWITCH_ID;
     label.className = "haptic-hit";
