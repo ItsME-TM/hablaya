@@ -12,7 +12,9 @@ const TABS = [
 /** Extra sidebar entries on wider screens (phones reach these from Home). */
 const SIDEBAR_EXTRA = [
   { href: "/leagues", label: "Leagues", icon: "🏆" },
+  { href: "/friends", label: "Friends", icon: "👯" },
   { href: "/shop", label: "Shop", icon: "💎" },
+  { href: "/profile", label: "Profile", icon: "👤" },
 ];
 
 export function Nav() {
@@ -22,7 +24,7 @@ export function Nav() {
     // Phones: tab bar at the bottom. Tablets and desktops (md+): sidebar on the left.
     <nav
       data-nav
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card/95 backdrop-blur md:inset-y-0 md:right-auto md:w-56 md:border-r md:border-t-0"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card md:inset-y-0 md:right-auto md:w-56 md:border-r md:border-t-0"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <Link href="/" className="hidden px-6 pb-6 pt-8 text-2xl font-bold md:block">

@@ -55,6 +55,32 @@ export function questsFor(day: string): Quest[] {
   return picked;
 }
 
+/** Rows the quests are counted from: today's activity row, finished sessions since local midnight, chats since then. */
+export type QuestSources = {
+  activity: { xp: number; seconds: number; lessons: number } | null;
+  sessionKinds: string[];
+  talks: number;
+};
+
+/** Quest stats from today's rows. Used by the Home card and, to check a chest claim, by the server. */
+export function questStatsFrom({ activity, sessionKinds, talks }: QuestSources): QuestStats {
+  const count = (kind: string) => sessionKinds.filter((k) => k === kind).length;
+  return {
+    xp: activity?.xp ?? 0,
+    minutes: Math.floor((activity?.seconds ?? 0) / 60),
+    lessons: activity?.lessons ?? 0,
+    games: count("game"),
+    stories: count("story"),
+    reviews: count("review"),
+    talks,
+  };
+}
+
+/** True when every quest of the day is done. */
+export function allQuestsDone(quests: Quest[], stats: QuestStats): boolean {
+  return quests.every((q) => questProgress(q, stats).done);
+}
+
 export function questProgress(q: Quest, stats: QuestStats) {
   const value = Math.min(q.target, Math.max(0, stats[q.stat] ?? 0));
   return { value, done: value >= q.target, pct: Math.round((value / q.target) * 100) };

@@ -3,7 +3,7 @@
  * The real rules (prices, caps, promotion) are enforced in SQL (supabase/migrations/0004_gems_leagues.sql);
  * the numbers here mirror them for display and must be kept in step.
  */
-import { addDays } from "./progress.ts";
+import { addDays, streakFrom } from "./progress.ts";
 
 /** Gems for finishing things (given by api/progress through wallet_reward, max 50 per call). */
 export const GEMS = {
@@ -115,3 +115,82 @@ export const LEGENDARY_LIVES = 3;
 /** Most misses a passed run can have (checked by the server). */
 export const LEGENDARY_MAX_MISSES = LEGENDARY_LIVES - 1;
 export const LEGENDARY_XP_BONUS = 40;
+
+/* ---------- Quest chest (mirrors record_quest_chest in 0005) ---------- */
+
+/** Gems in the chest for finishing all three daily quests. */
+export const QUEST_CHEST_GEMS = 15;
+
+/* ---------- Streak repair (mirrors repair_streak in 0005) ---------- */
+
+export const STREAK_REPAIR_GEMS = 100;
+/** A streak can be repaired when it broke at most this many days ago. */
+export const MAX_REPAIR_MISSED_DAYS = 2;
+/** Shorter streaks aren't worth repairing. */
+export const MIN_REPAIR_STREAK = 2;
+
+export type StreakRepair = { lost: number; missedDays: number };
+
+/**
+ * A streak that broke recently enough to repair: the last active (or frozen) day before `today` was 2–3 days
+ * ago and ended a streak of 2+. Null when the streak is fine, too old, or a streak freeze will cover it
+ * (exactly one missed day with a freeze in hand: it's used automatically on the next practice).
+ */
+export function repairableStreak(days: string[], today: string, freezes = 0): StreakRepair | null {
+  const before = days.filter((d) => d < today).sort();
+  const lastActive = before[before.length - 1];
+  if (!lastActive) return null;
+  let missedDays = 0;
+  while (addDays(lastActive, missedDays + 1) < today) missedDays++;
+  if (missedDays < 1 || missedDays > MAX_REPAIR_MISSED_DAYS) return null;
+  if (missedDays === 1 && freezes > 0 && !days.includes(today)) return null;
+  const lost = streakFrom(before, lastActive);
+  if (lost < MIN_REPAIR_STREAK) return null;
+  return { lost, missedDays };
+}
+
+/* ---------- Streak goal (mirrors set_streak_goal / claim_streak_goal in 0005) ---------- */
+
+export const STREAK_GOALS = [
+  { days: 7, gems: 20 },
+  { days: 14, gems: 50 },
+  { days: 30, gems: 120 },
+];
+
+export type StreakGoal = { days: number; start_streak: number; target: number; reward: number; claimed: boolean };
+export type StreakGoalState = "none" | "active" | "reached" | "failed" | "claimed";
+
+export function streakGoalState(goal: StreakGoal | null, streak: number): StreakGoalState {
+  if (!goal) return "none";
+  if (goal.claimed) return "claimed";
+  if (streak >= goal.target) return "reached";
+  // The streak broke after the goal was set: it can't be reached any more.
+  if (streak < goal.start_streak) return "failed";
+  return "active";
+}
+
+/* ---------- Monthly challenge (mirrors claim_monthly_challenge in 0005) ---------- */
+
+export const MONTHLY_XP_GOAL = 1000;
+export const MONTHLY_GEMS = 30;
+
+/** "YYYY-MM" of a day. */
+export const monthKey = (day: string) => day.slice(0, 7);
+export const monthlyBadgeId = (month: string) => `monthly:${month}`;
+export const isMonthlyBadge = (badge: string) => badge.startsWith("monthly:");
+
+/** XP earned in the month that holds `day`. */
+export function monthXp(rows: { day: string; xp: number }[], day: string): number {
+  const month = monthKey(day);
+  return rows.filter((r) => r.day.startsWith(month)).reduce((sum, r) => sum + r.xp, 0);
+}
+
+/** "November 2026" for a "YYYY-MM". */
+export function monthLabel(month: string): string {
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+/* ---------- Friends (mirrors claim_friend_quest in 0005) ---------- */
+
+export const FRIEND_QUEST_XP = 500;
+export const FRIEND_QUEST_GEMS = 20;

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { nudgeFixedBars } from "@/lib/focusMode";
 
 /** A tab tap that hasn't changed the page after this long is stuck: load the page fully instead. */
 const STUCK_NAV_MS = 5000;
@@ -45,9 +46,7 @@ export function AppHealth() {
       if (!el?.matches?.("input, textarea, select, [contenteditable]")) return;
       setTimeout(() => {
         if (document.activeElement?.matches("input, textarea, select, [contenteditable]")) return; // moved to another field
-        const y = window.scrollY;
-        window.scrollTo(window.scrollX, y + 1);
-        window.scrollTo(window.scrollX, y);
+        nudgeFixedBars();
       }, 80);
     };
     document.addEventListener("focusout", onFocusOut);

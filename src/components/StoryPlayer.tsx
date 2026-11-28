@@ -10,6 +10,7 @@ import { XP, localDay } from "@/lib/progress";
 import { celebrateFinish, type FinishReply } from "@/lib/celebrate";
 import { sendOrQueue } from "@/lib/outbox";
 import { Lola } from "@/components/Lola";
+import { useFocusMode } from "@/lib/focusMode";
 
 /** Plays a story line by line (spoken), with comprehension questions in between. */
 export function StoryPlayer({ story }: { story: Story }) {
@@ -29,10 +30,7 @@ export function StoryPlayer({ story }: { story: Story }) {
   const waitingOnQuestion = question !== null && answers[qIndex] === undefined;
   const atEnd = shown >= story.lines.length;
 
-  useEffect(() => {
-    document.body.classList.add("drilling");
-    return () => document.body.classList.remove("drilling");
-  }, []);
+  useFocusMode(true);
 
   useEffect(() => {
     speak(story.lines[shown - 1].es);

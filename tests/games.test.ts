@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LESSONS } from "../src/data/lessons.ts";
 import {
+  lessonPhraseCount,
   GAMES,
   GAME_MISS_SCORE,
   MAX_GAME_ANSWERS,
@@ -190,4 +191,11 @@ test("memory bonus rewards tidy, quick games and never goes negative", () => {
   assert.equal(memoryBonus(6, 6, 0), 100);
   assert.ok(memoryBonus(6, 10, 30) < memoryBonus(6, 6, 30));
   assert.equal(memoryBonus(6, 40, 300), 0);
+});
+
+test("lessonPhraseCount matches gamePool's fromLessons without word stats", () => {
+  for (const count of [0, 1, 3, 12]) {
+    const slugs = LESSONS.slice(0, count).map((l) => l.slug);
+    assert.equal(lessonPhraseCount(slugs), gamePool(slugs, []).fromLessons);
+  }
 });

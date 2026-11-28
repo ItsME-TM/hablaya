@@ -6,6 +6,7 @@ import { InstallHint } from "@/components/InstallHint";
 import { HapticTaps } from "@/components/HapticTaps";
 import { Celebrations } from "@/components/Celebrations";
 import { AppHealth } from "@/components/AppHealth";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 export const metadata: Metadata = {
   title: "HablaYa",
@@ -25,7 +26,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // suppressHydrationWarning: the theme script may set data-theme on <html> before React loads.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="font-sans antialiased" suppressHydrationWarning>
         {/* Phones: one narrow column. md+: room for the sidebar, wider content (see .app-main in globals.css). */}
         <main className="app-main">

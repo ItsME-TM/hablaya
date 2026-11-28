@@ -5,6 +5,12 @@ import { getAiLessons } from "@/lib/lessonSource";
 import { AiLessonForm } from "@/components/AiLessonForm";
 import { Lola } from "@/components/Lola";
 import { PathNodeLink } from "@/components/PathNodeLink";
+import { LazyDetails } from "@/components/LazyDetails";
+import { OfflineLessons } from "@/components/OfflineLessons";
+import { currentUnit } from "@/lib/jump";
+
+/** Lessons ahead of the learner kept on the device for offline use. */
+const OFFLINE_LESSONS_AHEAD = 5;
 
 // Zig-zag offsets (px) for path nodes, like a winding trail. Applied with `left`, not a transform,
 // so a node's preview card can sit above the nodes after it.
@@ -17,6 +23,15 @@ export default async function LearnPage() {
   const { supabase } = await getUser();
   const [progress, aiLessons] = await Promise.all([loadProgress(supabase), getAiLessons(supabase)]);
   const crowns = new Map(progress.map((p) => [p.lesson_slug, p.crowns]));
+  const doneSlugs = progress.filter((p) => p.crowns > 0).map((p) => p.lesson_slug);
+  const unitNow = currentUnit(doneSlugs);
+  /** Units the learner can jump to: later units in the section they're in now. */
+  const canJumpTo = (unitIndex: number) =>
+    unitNow !== null && unitIndex > unitNow && UNITS[unitIndex].section === UNITS[unitNow].section;
+  const doneSet = new Set(doneSlugs);
+  const offlineSlugs = LESSONS.filter((l) => !doneSet.has(l.slug))
+    .slice(0, OFFLINE_LESSONS_AHEAD)
+    .map((l) => l.slug);
   const legendary = new Set(progress.filter((p) => p.legendary).map((p) => p.lesson_slug));
   const bySlug = new Map(LESSONS.map((l) => [l.slug, l]));
 
@@ -54,6 +69,7 @@ export default async function LearnPage() {
 
   return (
     <div>
+      <OfflineLessons slugs={offlineSlugs} />
       <h1 className="text-2xl font-bold">Learn</h1>
       <p className="text-sm text-muted">Follow the path. Say every phrase out loud.</p>
 
@@ -96,8 +112,12 @@ export default async function LearnPage() {
             </div>
           </section>
         ) : (
-          // Finished sections stay collapsed so the current one is near the top; open them to practise again.
-          <details key={s.id} open={s.state === "current"} className="mt-6">
+          // Finished sections stay collapsed (and unbuilt until opened) so the current one is near the top.
+          <LazyDetails
+            key={s.id}
+            open={s.state === "current"}
+            className="mt-6"
+            summary={
             <summary className="card cursor-pointer list-none p-4">
               <div className="flex items-baseline justify-between gap-3">
                 <p className="font-semibold">
@@ -111,10 +131,22 @@ export default async function LearnPage() {
               <p className="mt-1 text-sm text-muted">{s.state === "done" ? "Tap to open and practise again." : s.blurb}</p>
               <ProgressBar done={s.done} total={s.total} />
             </summary>
-            {s.units.map((u) => (
-              <PathUnit key={u.title} title={u.title} color={u.color} nodes={u.nodes} guide={UNITS.findIndex((x) => x.title === u.title) + 1} />
-            ))}
-          </details>
+            }
+          >
+            {s.units.map((u) => {
+              const unitIndex = UNITS.findIndex((x) => x.title === u.title);
+              return (
+                <PathUnit
+                  key={u.title}
+                  title={u.title}
+                  color={u.color}
+                  nodes={u.nodes}
+                  guide={unitIndex + 1}
+                  jumpTo={canJumpTo(unitIndex) ? unitIndex + 1 : undefined}
+                />
+              );
+            })}
+          </LazyDetails>
         ),
       )}
 
@@ -159,16 +191,23 @@ function ProgressBar({ done, total }: { done: number; total: number }) {
   );
 }
 
-function PathUnit({ title, color, nodes, guide }: { title: string; color: string; nodes: Node[]; guide?: number }) {
+function PathUnit({ title, color, nodes, guide, jumpTo }: { title: string; color: string; nodes: Node[]; guide?: number; jumpTo?: number }) {
   return (
     <section className="mt-6">
       <div className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 font-bold text-white" style={{ background: color }}>
         <span>{title}</span>
-        {guide ? (
-          <Link href={`/learn/guide/${guide}`} className="shrink-0 rounded-full bg-white/20 px-3 py-1 text-sm hover:bg-white/30">
-            📘 Guide
-          </Link>
-        ) : null}
+        <span className="flex shrink-0 gap-2">
+          {jumpTo ? (
+            <Link href={`/learn/jump/${jumpTo}`} className="rounded-full bg-white/20 px-3 py-1 text-sm hover:bg-white/30">
+              ⏩ Jump here
+            </Link>
+          ) : null}
+          {guide ? (
+            <Link href={`/learn/guide/${guide}`} className="rounded-full bg-white/20 px-3 py-1 text-sm hover:bg-white/30">
+              📘 Guide
+            </Link>
+          ) : null}
+        </span>
       </div>
       <ol className="mt-6 flex flex-col items-center gap-5">
         {nodes.map((n, i) => (

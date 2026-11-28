@@ -210,6 +210,16 @@ export function gamePool(
   return { items: dedupe([...mine, ...preview]), fromLessons: mine.length };
 }
 
+/**
+ * How many different phrases the learner's finished lessons hold: the same number as `gamePool(...).fromLessons`,
+ * without needing word stats (the games list only shows this count).
+ */
+export function lessonPhraseCount(doneSlugs: Iterable<string>): number {
+  const done = new Set(doneSlugs);
+  const phrases = new Set(LESSONS.filter((l) => done.has(l.slug)).flatMap((l) => l.items.map((i) => i.es.toLowerCase())));
+  return phrases.size;
+}
+
 /** One answer in a game. `helped` = the learner used a hint or peeked at the answer. */
 export type GameAnswer = { es: string; ok: boolean; helped?: boolean };
 

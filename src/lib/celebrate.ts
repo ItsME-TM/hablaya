@@ -14,6 +14,12 @@ export type FinishReply = {
   badges?: { id: string }[];
 };
 
+/** Plays celebrations straight away (or after `delayMs`), e.g. after opening a chest. */
+export function celebrateNow(list: Celebration[], delayMs = 0) {
+  if (!list.length) return;
+  setTimeout(() => window.dispatchEvent(new CustomEvent<Celebration[]>(CELEBRATE_EVENT, { detail: list })), delayMs);
+}
+
 /**
  * Works out what's new after a finish (streak, daily goal, level, badges, mastered lesson), moves the
  * device snapshot forward so it won't celebrate twice, and asks the Celebrations overlay to play them.

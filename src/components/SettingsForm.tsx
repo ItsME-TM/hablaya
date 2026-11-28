@@ -6,6 +6,8 @@ import { getPrefs, savePrefs, speak, useSpanishVoices } from "@/lib/speech";
 import { DAILY_GOALS } from "@/lib/progress";
 import { haptic, hapticsEnabled, hapticsSupported, setHapticsEnabled } from "@/lib/haptics";
 import { Lola } from "@/components/Lola";
+import { THEME_CHOICES, getTheme, setTheme, type ThemeChoice } from "@/lib/theme";
+import { ReminderSettings } from "@/components/ReminderSettings";
 
 type Settings = { daily_goal_xp: number; spanish_variety: string; voice_rate: number; sass: string; display_name: string };
 
@@ -38,6 +40,14 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   /** Vibration on/off and whether this device can vibrate at all. Saved on this device only. */
   const [buzz, setBuzz] = useState<{ on: boolean; supported: boolean } | null>(null);
   useEffect(() => setBuzz({ on: hapticsEnabled(), supported: hapticsSupported() }), []);
+  /** Light / dark choice, saved on this device only. Null until read after mount. */
+  const [theme, setThemeChoice] = useState<ThemeChoice | null>(null);
+  useEffect(() => setThemeChoice(getTheme()), []);
+
+  function chooseTheme(choice: ThemeChoice) {
+    setTheme(choice);
+    setThemeChoice(choice);
+  }
 
   function chooseBuzz(on: boolean) {
     setHapticsEnabled(on);
@@ -151,6 +161,21 @@ export function SettingsForm({ initial }: { initial: Settings }) {
             ? "This device or browser can't vibrate."
             : "Saved on this device. iPhone needs iOS 18 or later, with System Haptics on."}
         </p>
+      </Group>
+
+      <Group title="Appearance">
+        <div className="grid grid-cols-3 gap-2">
+          {THEME_CHOICES.map((t) => (
+            <Chip key={t.value} active={theme === t.value} onClick={() => chooseTheme(t.value)}>
+              <span className="font-semibold">{t.label}</span>
+            </Chip>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-muted">Saved on this device.</p>
+      </Group>
+
+      <Group title="Practice reminder">
+        <ReminderSettings />
       </Group>
 
       <Group title="Name in leagues">

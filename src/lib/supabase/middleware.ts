@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
-const PUBLIC_PATHS = ["/login", "/auth", "/manifest.webmanifest", "/sw.js", "/icons"];
+// /api/reminders/send is called by the hourly GitHub Action with no session; it checks its own secret.
+const PUBLIC_PATHS = ["/login", "/auth", "/manifest.webmanifest", "/sw.js", "/icons", "/api/reminders/send"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });

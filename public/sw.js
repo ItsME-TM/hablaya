@@ -1,7 +1,10 @@
 // HablaYa service worker: caches the app shell so it opens offline.
 // v3: page-data requests (RSC) are left to the browser, and page loads give up on a slow network after
 // a few seconds, so a hung request can never freeze in-app navigation.
-const CACHE = "hablaya-v3";
+// v4: practice reminders (push + notification tap) and the next few lessons kept for offline use.
+const CACHE = "hablaya-v4";
+/** At most this many lesson pages are kept per request from the Learn page. */
+const MAX_PRECACHE_PAGES = 10;
 const SHELL = ["/", "/learn", "/review", "/manifest.webmanifest", "/icons/icon-192.png"];
 const NETWORK_TIMEOUT_MS = 4000;
 
@@ -86,5 +89,72 @@ self.addEventListener("fetch", (event) => {
         }
         return fetch(req); // nothing cached: wait for the network after all
       }),
+  );
+});
+
+/* ---------- Offline lessons (Learn page → OfflineLessons.tsx) ---------- */
+
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (data && data.type === "precache-pages" && Array.isArray(data.urls)) event.waitUntil(precachePages(data.urls));
+});
+
+/** Keeps lesson pages and the scripts / styles they load, so they open with no signal. */
+async function precachePages(urls) {
+  const cache = await caches.open(CACHE);
+  const pages = urls.filter((url) => typeof url === "string" && url.startsWith("/learn/")).slice(0, MAX_PRECACHE_PAGES);
+  for (const url of pages) {
+    try {
+      if (await cache.match(url)) continue; // already kept; visiting it online refreshes it (network first)
+      const res = await fetch(url, { credentials: "same-origin" });
+      if (!res.ok) continue;
+      const html = await res.clone().text();
+      await cache.put(url, res);
+      const assets = [...new Set(html.match(/\/_next\/static\/[^"'\s)]+\.(?:js|css)/g) || [])];
+      await Promise.all(
+        assets.map(async (asset) => {
+          if (await cache.match(asset)) return;
+          const assetRes = await fetch(asset);
+          if (assetRes.ok) await cache.put(asset, assetRes);
+        }),
+      );
+    } catch {
+      // Offline or a bad response: try again next time the Learn page opens.
+    }
+  }
+}
+
+/* ---------- Practice reminders (api/reminders/send) ---------- */
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "HablaYa", {
+      body: data.body || "Time for a quick lesson!",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: "practice-reminder", // a new reminder replaces an unread one
+      data: { url: data.url || "/" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((w) => "focus" in w);
+      if (open) {
+        if ("navigate" in open) open.navigate(url).catch(() => {});
+        return open.focus();
+      }
+      return self.clients.openWindow(url);
+    }),
   );
 });

@@ -1,9 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { localDay } from "@/lib/progress";
-import { questProgress, questsFor, type QuestStats } from "@/lib/daily";
+import { allQuestsDone, questProgress, questStatsFrom, questsFor, type QuestStats } from "@/lib/daily";
+import { QUEST_CHEST_GEMS } from "@/lib/rewards";
+import { celebrateNow } from "@/lib/celebrate";
+import { sfx } from "@/lib/sfx";
 
 const LINKS: Record<keyof QuestStats, string> = {
   xp: "/learn",
@@ -15,40 +19,63 @@ const LINKS: Record<keyof QuestStats, string> = {
   talks: "/talk",
 };
 
+type Chest = "unknown" | "closed" | "opening" | "opened";
+
 /**
- * Today's 3 quests with progress. Loaded in the browser so "today" is the learner's own day
- * (midnight in their time zone), not the server's.
+ * Today's 3 quests with progress, and a chest of gems once all three are done. Loaded in the browser so
+ * "today" is the learner's own day (midnight in their time zone), not the server's.
+ * `chestReady` = migration 0005 is in (otherwise there's no chest to open).
  */
-export function DailyQuests() {
+export function DailyQuests({ chestReady = false }: { chestReady?: boolean }) {
+  const router = useRouter();
   const [day] = useState(localDay);
   const [stats, setStats] = useState<QuestStats | null>(null);
+  const [chest, setChest] = useState<Chest>("unknown");
+  const [chestError, setChestError] = useState<string | null>(null);
   const quests = questsFor(day);
 
   useEffect(() => {
     const supabase = createClient();
-    const midnight = new Date();
-    midnight.setHours(0, 0, 0, 0);
-    const since = midnight.toISOString();
+    const since = localMidnight().toISOString();
     Promise.all([
       supabase.from("daily_activity").select("xp, seconds, lessons").eq("day", day).maybeSingle(),
       supabase.from("sessions").select("kind").gte("started_at", since),
       supabase.from("conversations").select("*", { count: "exact", head: true }).gte("updated_at", since),
-    ]).then(([{ data: a }, { data: sessions }, { count: talks }]) => {
-      const kinds = (sessions ?? []).map((s) => s.kind as string);
-      const count = (k: string) => kinds.filter((x) => x === k).length;
-      setStats({
-        xp: a?.xp ?? 0,
-        minutes: Math.floor((a?.seconds ?? 0) / 60),
-        lessons: a?.lessons ?? 0,
-        games: count("game"),
-        stories: count("story"),
-        reviews: count("review"),
-        talks: talks ?? 0,
-      });
+    ]).then(([{ data: activity }, { data: sessions }, { count: talks }]) => {
+      setStats(questStatsFrom({ activity, sessionKinds: (sessions ?? []).map((s) => s.kind as string), talks: talks ?? 0 }));
     });
-  }, [day]);
+    if (chestReady) {
+      supabase
+        .from("reward_claims")
+        .select("claim_key")
+        .eq("kind", "quest_chest")
+        .eq("claim_key", day)
+        .maybeSingle()
+        .then(({ data, error }) => setChest(error ? "unknown" : data ? "opened" : "closed"));
+    }
+  }, [day, chestReady]);
 
-  const allDone = !!stats && quests.every((q) => questProgress(q, stats).done);
+  const allDone = !!stats && allQuestsDone(quests, stats);
+
+  async function openChest() {
+    setChest("opening");
+    setChestError(null);
+    const res = await fetch("/api/quests/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ day, midnight: localMidnight().toISOString() }),
+    }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (!res?.ok) {
+      setChest(res?.status === 409 ? "opened" : "closed");
+      setChestError(data?.error ?? "Couldn't open the chest. Try again.");
+      sfx.wrong();
+      return;
+    }
+    setChest("opened");
+    celebrateNow([{ kind: "reward", emoji: "🎁", title: "Quest chest!", detail: "All three quests done today. ¡Qué bien!", gems: data.gems ?? QUEST_CHEST_GEMS }]);
+    router.refresh(); // the 💎 chip on Home
+  }
 
   return (
     <section className="card mt-4 p-4">
@@ -72,14 +99,43 @@ export function DailyQuests() {
                     />
                   </span>
                 </span>
-                <span className="text-xs tabular-nums text-muted">
-                  {p ? `${p.value}/${q.target}` : "…"}
-                </span>
+                <span className="text-xs tabular-nums text-muted">{p ? `${p.value}/${q.target}` : "…"}</span>
               </Link>
             </li>
           );
         })}
       </ul>
+
+      {chestReady && chest !== "unknown" && (
+        <div className="mt-3 flex items-center gap-3 rounded-2xl bg-lavender/10 p-3">
+          <span className={`text-3xl ${allDone && chest === "closed" ? "anim-bob" : chest === "opened" ? "" : "opacity-50 grayscale"}`}>
+            {chest === "opened" ? "📭" : "🎁"}
+          </span>
+          <p className="flex-1 text-sm">
+            {chest === "opened"
+              ? "Chest opened. New quests tomorrow!"
+              : allDone
+                ? `Your chest is ready: 💎 ${QUEST_CHEST_GEMS} inside.`
+                : "Finish all three quests to open today's chest."}
+            {chestError && <span className="block text-xs text-terra">{chestError}</span>}
+          </p>
+          {allDone && chest !== "opened" && (
+            <button
+              onClick={openChest}
+              disabled={chest === "opening"}
+              className="btn-3d shrink-0 rounded-full bg-lavender px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+            >
+              {chest === "opening" ? "…" : "Open"}
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
+}
+
+function localMidnight(): Date {
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  return midnight;
 }

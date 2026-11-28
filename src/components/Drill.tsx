@@ -10,7 +10,7 @@ import { flushOutbox, sendOrQueue } from "@/lib/outbox";
 import { loadSnapshot } from "@/lib/snapshot";
 import { haptic } from "@/lib/haptics";
 import { celebrateFinish } from "@/lib/celebrate";
-import { LEGENDARY_LIVES } from "@/lib/rewards";
+import { useFocusMode } from "@/lib/focusMode";
 import { quip, moodFor, type Mood, type Sass } from "@/lib/lola";
 import type { Badge } from "@/lib/badges";
 import type { Exercise } from "@/lib/exercises";
@@ -27,7 +27,7 @@ import type { AnswerFn, AnswerMode } from "@/components/exercises/types";
 export type { DrillItem } from "@/lib/exercises";
 
 /** "legendary" = the hard run of a mastered lesson: own lives, no retries, no mistake replays, no hearts. */
-type Practice = "learn" | "review" | "placement" | "legendary";
+type Practice = "learn" | "review" | "placement" | "legendary" | "jump";
 type Result = {
   transcript: string;
   how: AnswerMode | "match";
@@ -101,6 +101,8 @@ export function Drill({
   sass = "spicy",
   crowns: startCrowns = null,
   xpMultiplier = 1,
+  lives,
+  jumpUnit,
 }: {
   exercises: Exercise[];
   practice: Practice;
@@ -113,6 +115,10 @@ export function Drill({
   crowns?: number | null;
   /** 2 while a double-XP boost runs (the server doubles the real XP; this keeps the numbers on screen honest). */
   xpMultiplier?: number;
+  /** Lives instead of hearts (legendary run, jump test): no retries, no mistake replays, the run ends at 0. */
+  lives?: number;
+  /** Jump test: the unit (0-based) the learner jumps to; sent with the finish so the server can check it. */
+  jumpUnit?: number;
 }) {
   const router = useRouter();
   const [queue, setQueue] = useState(exercises);
@@ -142,21 +148,18 @@ export function Drill({
   const usesHearts = practice === "learn";
   const outOfHearts = usesHearts && hearts <= 0 && !result;
   const isLegendary = practice === "legendary";
+  const usesLives = lives !== undefined;
   const [misses, setMisses] = useState(0);
-  const livesLeft = LEGENDARY_LIVES - misses;
+  const livesLeft = (lives ?? 0) - misses;
   // Shown after the feedback bar of the last miss is closed.
-  const legendaryFailed = isLegendary && livesLeft <= 0 && !result;
+  const livesFailed = usesLives && livesLeft <= 0 && !result;
   const correctXp = XP.correct * xpMultiplier;
   const ex = queue[index];
   const done = index >= queue.length;
   const exitHref = practice === "review" ? "/" : "/learn";
 
   // Focus mode: hide the tab bar while drilling.
-  useEffect(() => {
-    if (done || outOfHearts || legendaryFailed) return;
-    document.body.classList.add("drilling");
-    return () => document.body.classList.remove("drilling");
-  }, [done, outOfHearts, legendaryFailed]);
+  useFocusMode(!done && !outOfHearts && !livesFailed);
 
   // Enter = Continue on the feedback bar (focused buttons handle Enter themselves).
   useEffect(() => {
@@ -199,6 +202,7 @@ export function Drill({
       const { status, data } = await sendOrQueue<Finish>("/api/progress", {
         kind: practice === "learn" || isLegendary ? "lesson" : practice,
         legendary: isLegendary,
+        unit: jumpUnit,
         slug,
         scores,
         seconds: Math.round((Date.now() - startedAt.current) / 1000),
@@ -289,12 +293,12 @@ export function Drill({
         // A heart thud after the "wrong" buzz; a longer one when it was the last heart.
         setTimeout(() => haptic(hearts <= 1 ? "noHearts" : "heart"), 260);
       }
-      if (isLegendary) {
+      if (usesLives) {
         setMisses((m) => m + 1);
         setTimeout(() => haptic(livesLeft <= 1 ? "noHearts" : "heart"), 260);
       }
       // Mistakes come back once at the end (not in placement or legendary).
-      if (practice !== "placement" && !isLegendary && !replayed.current.has(ex.id)) {
+      if (practice !== "placement" && !usesLives && !replayed.current.has(ex.id)) {
         replayed.current.add(ex.id);
         setQueue((q) => [...q, { ...ex, id: `${ex.id}-again` }]);
       }
@@ -351,14 +355,16 @@ export function Drill({
     setQuitOpen(true);
   }
 
-  /* ---------- Legendary run lost ---------- */
-  if (legendaryFailed && !done) {
+  /* ---------- Out of lives (legendary run, jump test) ---------- */
+  if (livesFailed && !done) {
     return (
       <div className="card anim-pop mt-8 p-6 text-center">
         <Lola mood="sad" size={96} className="mx-auto" />
         <h2 className="mt-3 text-2xl font-bold">So close! 💜</h2>
         <p className="mt-2 text-muted">
-          Legendary allows only {LEGENDARY_LIVES - 1} mistakes. Your crowns are safe. Have another go when you&apos;re ready.
+          {isLegendary
+            ? `Legendary allows only ${(lives ?? 1) - 1} mistakes. Your crowns are safe. Have another go when you're ready.`
+            : `The jump test allows only ${(lives ?? 1) - 1} mistakes. Keep climbing the path, or try again.`}
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/learn" className="btn-3d rounded-full border border-line bg-card px-5 py-2.5 font-semibold">
@@ -405,7 +411,7 @@ export function Drill({
         ))}
         <div className="anim-pop mt-6 text-center">
           <Lola mood={perfect ? "shocked" : "proud"} size={110} className="mx-auto" />
-          <h2 className="mt-2 text-2xl font-bold">{isLegendary ? "🏆 ¡Legendario!" : perfect ? "¡Perfecto!" : "¡Muy bien!"}</h2>
+          <h2 className="mt-2 text-2xl font-bold">{isLegendary ? "🏆 ¡Legendario!" : practice === "jump" ? "⏩ ¡Adelante!" : perfect ? "¡Perfecto!" : "¡Muy bien!"}</h2>
           <p className="mt-1 text-muted">{closingLine}</p>
         </div>
 
@@ -510,12 +516,12 @@ export function Drill({
           )}
           {usesHearts ? (
             <span className={`text-sm font-bold text-terra ${result && !result.passed ? "anim-shake" : ""}`}>❤️ {hearts}</span>
-          ) : isLegendary ? (
+          ) : usesLives ? (
             <span
               className={`text-sm font-bold tracking-tight ${result && !result.passed ? "anim-shake" : ""}`}
-              aria-label={`${Math.max(0, livesLeft)} of ${LEGENDARY_LIVES} lives`}
+              aria-label={`${Math.max(0, livesLeft)} of ${lives} lives`}
             >
-              {Array.from({ length: LEGENDARY_LIVES }, (_, i) => (i < livesLeft ? "💜" : "🤍")).join("")}
+              {Array.from({ length: lives ?? 0 }, (_, i) => (i < livesLeft ? "💜" : "🤍")).join("")}
             </span>
           ) : (
             <span className="text-sm text-muted">
@@ -607,7 +613,7 @@ export function Drill({
             {saveState === "rejected" && <p className="mt-1 text-xs text-terra">Couldn&apos;t save this one.</p>}
 
             <div className="mt-4 flex gap-3">
-              {!result.passed && !isLegendary && (!usesHearts || hearts > 0) && (
+              {!result.passed && !usesLives && (!usesHearts || hearts > 0) && (
                 <button onClick={retry} className="btn-3d flex-1 rounded-2xl border border-line bg-card py-3 font-semibold">
                   Try again
                 </button>

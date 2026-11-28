@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { poolFor, type Lesson } from "@/data/lessons";
 import { getLesson } from "@/lib/lessonSource";
 import { buildLegendaryExercises, buildLessonExercises, lessonMode, type Exercise } from "@/lib/exercises";
-import { LEGENDARY_CROWNS, xpMultiplier } from "@/lib/rewards";
+import { LEGENDARY_CROWNS, LEGENDARY_LIVES, xpMultiplier } from "@/lib/rewards";
 import { currentHearts } from "@/lib/progress";
 import type { Sass } from "@/lib/lola";
 import { Drill } from "@/components/Drill";
@@ -108,6 +108,7 @@ export function LessonClient({ slug, starter }: { slug: string; starter: Lesson 
       slug={lesson.slug}
       title={legendary ? `🏆 ${lesson.title} · Legendary` : `${lesson.emoji} ${lesson.title}${MODE_LABEL[lessonMode(crowns ?? 0)]}`}
       xpMultiplier={multiplier}
+      lives={legendary ? LEGENDARY_LIVES : undefined}
       hearts={me?.hearts}
       heartsNextAt={me?.heartsNextAt ?? null}
       sass={me?.sass ?? "spicy"}

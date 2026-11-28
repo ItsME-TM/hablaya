@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { getUser } from "@/lib/supabase/server";
 import { GAMES, MIN_POOL } from "@/lib/games";
-import { getGamePool } from "@/lib/gamePoolServer";
+import { getGamePhraseCount } from "@/lib/gamePoolServer";
 import { BestScore } from "@/components/games/BestScore";
 import { Lola } from "@/components/Lola";
 
 export default async function GamesPage() {
   const { supabase } = await getUser();
-  const { fromLessons } = await getGamePool(supabase);
+  const fromLessons = await getGamePhraseCount(supabase);
 
   return (
     <div>

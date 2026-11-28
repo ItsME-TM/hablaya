@@ -23,6 +23,16 @@ export default async function WordsPage() {
       <p className="text-sm text-muted">
         {words.length} words · bars fill as you remember them on review
       </p>
+      {words.length > 0 && (
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <Link href="/words/cards" className="btn-3d rounded-2xl bg-lavender py-3 text-center font-semibold text-white">
+            🃏 Flashcards
+          </Link>
+          <Link href="/review/mistakes" className="btn-3d rounded-2xl border border-line bg-card py-3 text-center font-semibold">
+            🩹 Practise mistakes
+          </Link>
+        </div>
+      )}
 
       {words.length === 0 ? (
         <p className="card mt-5 p-5 text-center text-muted">No words yet. Start a lesson!</p>

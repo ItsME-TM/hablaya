@@ -15,8 +15,9 @@ import {
   PERFECT_BOOST_MINUTES,
   xpMultiplier,
 } from "@/lib/rewards";
+import { JUMP_MAX_MISSES, jumpPlan, jumpQuestionCount } from "@/lib/jump";
 
-const KINDS = ["lesson", "review", "story", "placement", "game"] as const;
+const KINDS = ["lesson", "review", "story", "placement", "game", "jump"] as const;
 /** Finishing the same kind of activity again within this window earns nothing (stops XP farming). */
 const COOLDOWN_SECONDS = 45;
 
@@ -40,11 +41,16 @@ export async function POST(req: Request) {
   const clientScores = Array.isArray(body.scores) ? body.scores.map((s) => int(s, 0, 100, 0)).slice(0, 200) : [];
 
   const now = Date.now();
-  const { count: recentSessions } = await supabase
-    .from("sessions")
-    .select("*", { count: "exact", head: true })
-    .eq("kind", kind)
-    .gte("started_at", new Date(now - COOLDOWN_SECONDS * 1000).toISOString());
+  // The wallet is read up front, alongside the cooldown check: a running boost doubles this bonus inside
+  // record_activity, so the reply needs it to show the real XP. (Before migration 0004 the read just fails.)
+  const [{ count: recentSessions }, { data: walletBefore }] = await Promise.all([
+    supabase
+      .from("sessions")
+      .select("*", { count: "exact", head: true })
+      .eq("kind", kind)
+      .gte("started_at", new Date(now - COOLDOWN_SECONDS * 1000).toISOString()),
+    supabase.from("wallets").select("xp_boost_until").maybeSingle(),
+  ]);
   if ((recentSessions ?? 0) > 0) return NextResponse.json({ error: "Already counted. Take a breath." }, { status: 429 });
 
   // Answers saved during this session (with a little slack for slow saves). Game answers (mode "game")
@@ -105,6 +111,11 @@ export async function POST(req: Request) {
     xp = XP.reviewBonus;
     gems = GEMS.review;
     await supabase.rpc("change_hearts", { p_delta: 1 }); // reviewing earns a heart back
+  } else if (kind === "jump") {
+    // Jump test: checked against the saved answers on the units it skips, then those lessons count as done.
+    const result = await finishJump(supabase, int(body.unit, 0, UNITS.length - 1, -1), attempts);
+    if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
+    xp = XP.placementBonus;
   } else if (kind === "game") {
     // Games run in the browser, so there's nothing to verify: a small bonus, and the cooldown above
     // stops farming it.
@@ -127,9 +138,6 @@ export async function POST(req: Request) {
     }
   }
 
-  // A running boost doubles this bonus inside record_activity; read it first so the reply shows the real XP.
-  // (Before migration 0004 there is no wallets table: the read fails and nothing is doubled.)
-  const { data: walletBefore } = await supabase.from("wallets").select("xp_boost_until").maybeSingle();
   const multiplier = xpMultiplier(walletBefore?.xp_boost_until ?? null, now);
 
   const [froze] = await Promise.all([
@@ -184,6 +192,30 @@ async function finishLegendary(
   const { error } = await supabase.from("lesson_progress").update({ legendary: true }).eq("lesson_slug", slug);
   if (error) return { error: "Couldn't save the legendary result." };
   return { first: !progress.legendary };
+}
+
+/**
+ * Checks a jump test and marks the skipped lessons done. The jump must still be allowed from where the learner
+ * is now, the saved answers must cover enough of the skipped phrases, with at most JUMP_MAX_MISSES misses.
+ */
+async function finishJump(
+  supabase: Supabase,
+  unit: number,
+  answers: { target: string; score: number }[],
+): Promise<{ done: number } | { error: string }> {
+  const { data: progress } = await supabase.from("lesson_progress").select("lesson_slug").gt("crowns", 0);
+  const plan = jumpPlan((progress ?? []).map((p) => p.lesson_slug as string), unit);
+  if (!plan) return { error: "You can't jump there from where you are." };
+
+  const skipped = new Set(plan.slugs);
+  const targets = new Set(LESSONS.filter((l) => skipped.has(l.slug)).flatMap((l) => l.items.map((i) => i.es)));
+  const mine = answers.filter((a) => targets.has(a.target));
+  if (mine.length < jumpQuestionCount(plan.slugs)) return { error: "Not every question was answered." };
+  const misses = mine.filter((a) => a.score < PASS_SCORE).length;
+  if (misses > JUMP_MAX_MISSES) return { error: "Too many misses to jump." };
+
+  await Promise.all(plan.slugs.map((slug) => addCrown(supabase, slug, 100, true)));
+  return { done: plan.slugs.length };
 }
 
 /** Gems and boost minutes in one locked call. Null when it failed (e.g. migration 0004 not run yet). */

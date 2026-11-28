@@ -5,6 +5,8 @@ import { STREAK_MILESTONES, addMonths, longestStreak, monthGrid } from "@/lib/pr
 import { BADGES } from "@/lib/badges";
 import { haptic } from "@/lib/haptics";
 import { Sheet } from "@/components/Sheet";
+import { StreakGoalPanel, StreakRepair } from "@/components/StreakTools";
+import type { StreakGoal } from "@/lib/rewards";
 
 export type ActivityDay = { day: string; xp: number; seconds: number; frozen: boolean };
 
@@ -27,12 +29,20 @@ export function StreakSheet({
   freezes,
   today,
   rows: initial,
+  goal = null,
+  goalsReady = false,
+  gems = null,
 }: {
   streak: number;
   todayActive: boolean;
   freezes: number;
   today: string;
   rows: ActivityDay[];
+  /** The streak goal (migration 0005); `goalsReady` = that migration is in. */
+  goal?: StreakGoal | null;
+  goalsReady?: boolean;
+  /** Gem balance for streak repair, or null when the shop isn't set up. */
+  gems?: number | null;
 }) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState(initial);
@@ -126,6 +136,9 @@ export function StreakSheet({
             <p className="text-xs text-muted">freeze{freezes === 1 ? "" : "s"}</p>
           </li>
         </ul>
+
+        {goalsReady && <StreakRepair days={initial.map((r) => r.day)} freezes={freezes} gems={gems} className="mt-4" />}
+        {goalsReady && <StreakGoalPanel goal={goal} streak={streak} />}
 
         {next && (
           <div className="mt-4">

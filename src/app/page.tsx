@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getUser } from "@/lib/supabase/server";
+import { loadHome } from "@/lib/homeData";
 import { LESSONS, UNITS } from "@/data/lessons";
 import { BADGES } from "@/lib/badges";
 import { addDays, lastWeek, levelInfo, streakFrom, todayRef } from "@/lib/progress";
@@ -11,36 +13,23 @@ import { SpeakButton } from "@/components/SpeakButton";
 import { wordOfTheDay } from "@/lib/daily";
 import { StreakSheet } from "@/components/StreakSheet";
 import { HeartsSheet } from "@/components/HeartsSheet";
-import { boostMinutesLeft, leagueTier, weekStart } from "@/lib/rewards";
+import { boostMinutesLeft, isMonthlyBadge, leagueTier, monthKey, monthXp, monthlyBadgeId, weekStart } from "@/lib/rewards";
+import { StreakRepair } from "@/components/StreakTools";
+import { MonthlyChallenge } from "@/components/MonthlyChallenge";
+import { LeagueResult } from "@/components/LeagueResult";
 
 export default async function Home() {
   const { supabase, user } = await getUser();
   const now = new Date().toISOString();
-  const since = addDays(new Date().toISOString().slice(0, 10), -120);
+  // One database call when migration 0005 is in (home_summary); the separate queries before that.
+  const home = await loadHome(supabase);
+  const { profile, learned, due, progress, weak, gems, streakGoal, engagementReady } = home;
+  // New learners set up first (only known once migration 0005 is in: before that onboarded is null).
+  if (profile?.onboarded === false) redirect("/welcome");
 
-  const [{ data: profile }, { data: activity }, { count: learned }, { count: due }, { data: progress }, { data: badges }, { data: weak }] =
-    await Promise.all([
-      supabase
-        .from("profiles")
-        .select("xp, daily_goal_xp, streak_freezes, hearts, hearts_at, spanish_variety, voice_rate")
-        .maybeSingle(),
-      supabase.from("daily_activity").select("day, xp, seconds, frozen").gte("day", since),
-      supabase.from("user_words").select("*", { count: "exact", head: true }).gte("times_correct", 1),
-      supabase.from("user_words").select("*", { count: "exact", head: true }).lte("next_review", now),
-      supabase.from("lesson_progress").select("lesson_slug, crowns"),
-      supabase.from("user_badges").select("badge"),
-      supabase.from("user_words").select("term, translation, times_wrong").gt("times_wrong", 0).order("times_wrong", { ascending: false }).limit(5),
-    ]);
-  // Gems and leagues come from migration 0004; before it runs both reads fail and those bits stay hidden.
-  const [wallet, standings] = await Promise.all([
-    supabase.from("wallets").select("gems, xp_boost_until").maybeSingle(),
-    supabase.rpc("league_standings"),
-  ]);
-  const gems = wallet.error ? null : (wallet.data?.gems ?? 0);
-  const boostLeft = wallet.error ? 0 : boostMinutesLeft(wallet.data?.xp_boost_until ?? null);
-  const leagueRows = standings.error ? null : ((standings.data ?? []) as { place: number; xp: number; is_me: boolean; tier: number; week_start: string }[]);
-
-  const rows = (activity ?? []) as { day: string; xp: number; seconds: number; frozen: boolean }[];
+  const boostLeft = boostMinutesLeft(home.boostUntil);
+  const leagueRows = home.league;
+  const rows = home.activity;
   const today = todayRef(rows.map((r) => r.day));
   const streak = streakFrom(rows.map((r) => r.day), today);
   const week = lastWeek(rows, today);
@@ -49,9 +38,10 @@ export default async function Home() {
   const weekMinutes = Math.round(rows.filter((r) => r.day > addDays(today, -7)).reduce((s, r) => s + r.seconds, 0) / 60);
   const lvl = levelInfo(profile?.xp ?? 0);
   const myLeague = leagueRows?.find((r) => r.is_me && r.week_start >= weekStart(today)) ?? null;
-  const earned = new Set((badges ?? []).map((b) => b.badge as string));
+  const earned = new Set(home.badges);
+  const month = monthKey(today);
 
-  const done = new Set((progress ?? []).filter((p) => p.crowns > 0).map((p) => p.lesson_slug as string));
+  const done = new Set(progress.filter((p) => p.crowns > 0).map((p) => p.lesson_slug));
   const nextSlug = UNITS.flatMap((u) => u.slugs).find((s) => !done.has(s));
   const nextLesson = LESSONS.find((l) => l.slug === nextSlug);
   // Word of the day: from the units the learner has reached so far (up to the one they're in).
@@ -70,18 +60,32 @@ export default async function Home() {
           <h1 className="text-2xl font-bold">Vamos a hablar</h1>
         </div>
         <div className="flex items-center gap-2">
-          <StreakSheet streak={streak} todayActive={todayXp > 0} freezes={profile?.streak_freezes ?? 0} today={today} rows={rows} />
-          <HeartsSheet hearts={profile?.hearts ?? 5} heartsAt={profile?.hearts_at ?? now} due={due ?? 0} gems={gems} />
+          <StreakSheet
+            streak={streak}
+            todayActive={todayXp > 0}
+            freezes={profile?.streak_freezes ?? 0}
+            today={today}
+            rows={rows}
+            goal={streakGoal}
+            goalsReady={engagementReady}
+            gems={gems}
+          />
+          <HeartsSheet hearts={profile?.hearts ?? 5} heartsAt={profile?.hearts_at ?? now} due={due} gems={gems} />
           {gems !== null && (
             <Link href="/shop" aria-label={`${gems} gems. Open the shop`} className="rounded-full bg-lavender/15 px-3 py-1.5 text-sm font-bold text-lavender">
               💎 {gems}
             </Link>
           )}
-          <Link href="/settings" aria-label="Settings" className="rounded-full p-1.5 text-xl">
-            ⚙️
+          <Link href="/profile" aria-label="Your profile" className="rounded-full p-1.5 text-xl">
+            👤
           </Link>
         </div>
       </header>
+
+      {engagementReady && (
+        <StreakRepair days={rows.map((r) => r.day)} freezes={profile?.streak_freezes ?? 0} gems={gems} className="anim-pop mt-4" />
+      )}
+      {myLeague && <LeagueResult week={myLeague.week_start} tier={myLeague.tier} moved={myLeague.my_moved} />}
 
       {boostLeft > 0 && (
         <Link href="/learn" className="anim-pop mt-4 flex items-center justify-between rounded-2xl bg-saffron/25 px-4 py-2.5 text-sm font-semibold">
@@ -162,7 +166,11 @@ export default async function Home() {
         </Link>
       )}
 
-      <DailyQuests />
+      <DailyQuests chestReady={engagementReady} />
+
+      {engagementReady && (
+        <MonthlyChallenge month={month} xp={monthXp(rows, today)} claimed={earned.has(monthlyBadgeId(month))} />
+      )}
 
       {word && (
         <section className="card mt-4 p-4">
@@ -225,11 +233,25 @@ export default async function Home() {
           </div>
           <span className="text-3xl">📖</span>
         </Link>
+        <Link href="/review/audio" className="card flex items-center justify-between p-5">
+          <div>
+            <p className="text-lg font-semibold">Hands-free review</p>
+            <p className="text-sm text-muted">Lola asks, you answer out loud. No tapping.</p>
+          </div>
+          <span className="text-3xl">🎧</span>
+        </Link>
+        <Link href="/friends" className="card flex items-center justify-between p-5">
+          <div>
+            <p className="text-lg font-semibold">Friends</p>
+            <p className="text-sm text-muted">Add friends with a code · friend quests</p>
+          </div>
+          <span className="text-3xl">👯</span>
+        </Link>
       </section>
 
       <section className="mt-6">
         <h2 className="font-semibold">
-          Badges <span className="text-sm font-normal text-muted">{earned.size}/{BADGES.length}</span>
+          Badges <span className="text-sm font-normal text-muted">{[...earned].filter((b) => !isMonthlyBadge(b)).length}/{BADGES.length}</span>
         </h2>
         <ul className="mt-2 grid grid-cols-4 gap-2 md:grid-cols-6 lg:grid-cols-8">
           {BADGES.map((b) => {
@@ -246,7 +268,12 @@ export default async function Home() {
 
       {weak && weak.length > 0 && (
         <section className="mt-6">
-          <h2 className="font-semibold">Needs work</h2>
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-semibold">Needs work</h2>
+            <Link href="/review/mistakes" className="text-sm font-semibold text-terra">
+              🩹 Practise these ›
+            </Link>
+          </div>
           <ul className="card mt-2 divide-y divide-line">
             {weak.map((w) => (
               <li key={w.term} className="flex justify-between px-4 py-3 text-sm">

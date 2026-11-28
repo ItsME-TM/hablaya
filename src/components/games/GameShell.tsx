@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FinishLink } from "@/components/FinishLink";
@@ -9,6 +9,7 @@ import { localDay } from "@/lib/progress";
 import { sfx } from "@/lib/sfx";
 import { haptic } from "@/lib/haptics";
 import { celebrateFinish } from "@/lib/celebrate";
+import { useFocusMode } from "@/lib/focusMode";
 import { Lola } from "@/components/Lola";
 
 /** What a game can do while it's being played. */
@@ -29,6 +30,14 @@ export type GameApi = {
 };
 
 const bestKey = (id: string) => `hablaya-best-${id}`;
+/** How often the countdown redraws. */
+const TIMER_TICK_MS = 100;
+/** Seconds left when the bar turns red. */
+const TIMER_WARN_SECONDS = 10;
+/** The last seconds that tick with a haptic. */
+const TIMER_TICK_HAPTIC_SECONDS = 5;
+/** Keys typed into a link, button or field belong to it, not to the game's start shortcut. */
+const OWN_KEYS_SELECTOR = "a[href], button, input, textarea, select, [contenteditable]";
 
 export function readBest(id: string): number {
   try {
@@ -49,7 +58,6 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
   const [bestCombo, setBestCombo] = useState(0);
   const [right, setRight] = useState(0);
   const [wrong, setWrong] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(game.seconds ?? 0);
   const [best, setBest] = useState(0);
   const [newBest, setNewBest] = useState(false);
   const [xp, setXp] = useState<number | null>(null);
@@ -60,8 +68,6 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
   const phaseRef = useRef<"ready" | "playing" | "over">("ready");
-  /** Last countdown second that ticked (haptics in the final seconds). */
-  const lastTick = useRef(0);
   const router = useRouter();
   /** The finish save in flight, so leaving waits for it and shows up-to-date pages. */
   const finishSaved = useRef<Promise<unknown> | null>(null);
@@ -71,11 +77,7 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
   useEffect(() => setBest(readBest(game.id)), [game.id]);
 
   // Focus mode while playing, like lessons.
-  useEffect(() => {
-    if (phase !== "playing") return;
-    document.body.classList.add("drilling");
-    return () => document.body.classList.remove("drilling");
-  }, [phase]);
+  useFocusMode(phase === "playing");
 
   const finish = useCallback(() => {
     if (phaseRef.current !== "playing") return;
@@ -129,25 +131,8 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
     setPhase("over");
   }, [game.id, game.seconds, router]);
 
-  // Countdown for timed games.
-  useEffect(() => {
-    if (phase !== "playing" || !game.seconds) return;
-    const id = setInterval(() => {
-      const left = Math.max(0, (endsAt.current - Date.now()) / 1000);
-      setTimeLeft(left);
-      const sec = Math.ceil(left);
-      if (sec > 0 && sec <= 5 && sec !== lastTick.current) {
-        lastTick.current = sec;
-        haptic("tick");
-      }
-      if (left <= 0) finish();
-    }, 100);
-    return () => clearInterval(id);
-  }, [phase, game.seconds, finish]);
-
   function start() {
     answers.current = [];
-    lastTick.current = 0;
     scoreRef.current = 0;
     comboRef.current = 0;
     setScore(0);
@@ -160,7 +145,6 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
     setRun((r) => r + 1);
     startedAt.current = Date.now();
     endsAt.current = Date.now() + (game.seconds ?? 0) * 1000;
-    setTimeLeft(game.seconds ?? 0);
     phaseRef.current = "playing";
     setPhase("playing");
     sfx.tap();
@@ -204,10 +188,11 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
     [combo, finish, game.seconds],
   );
 
-  // Enter / Space starts (or restarts) the game on desktop.
+  // Enter / Space starts (or restarts) the game on desktop, unless a link, button or field has the key.
   useEffect(() => {
     if (phase === "playing") return;
     const onKey = (e: KeyboardEvent) => {
+      if ((e.target as Element | null)?.closest?.(OWN_KEYS_SELECTOR)) return;
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         start();
@@ -302,7 +287,6 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
     );
   }
 
-  const pct = game.seconds ? (timeLeft / game.seconds) * 100 : 0;
   const mult = comboMultiplier(combo);
   return (
     <div>
@@ -311,18 +295,12 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
           ✕
         </button>
         {game.seconds ? (
-          <div className="h-3 flex-1 overflow-hidden rounded-full bg-line">
-            <div
-              className={`h-full rounded-full transition-[width] duration-100 ${timeLeft < 10 ? "bg-terra" : "bg-olive"}`}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
+          <GameTimer key={run} seconds={game.seconds} endsAt={endsAt} onTimeUp={finish} />
         ) : (
           <p className="flex-1 text-sm font-semibold text-muted">
             {game.emoji} {game.title}
           </p>
         )}
-        {game.seconds ? <span className={`w-9 text-right font-bold tabular-nums ${timeLeft < 10 ? "text-terra" : ""}`}>{Math.ceil(timeLeft)}</span> : null}
       </header>
       <div className="relative mt-3 flex items-center justify-between">
         <p className="text-2xl font-bold tabular-nums">{score}</p>
@@ -340,5 +318,42 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
         {children(api)}
       </div>
     </div>
+  );
+}
+
+/**
+ * Countdown bar + seconds for timed games. It ticks on its own, so the game underneath doesn't re-render
+ * ten times a second. Reads `endsAt` each tick, so time penalties (miss) show straight away.
+ */
+function GameTimer({ seconds, endsAt, onTimeUp }: { seconds: number; endsAt: MutableRefObject<number>; onTimeUp: () => void }) {
+  const [left, setLeft] = useState(seconds);
+  /** Last whole second that buzzed (haptic ticks in the final seconds). */
+  const lastTick = useRef(0);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      const remaining = Math.max(0, (endsAt.current - Date.now()) / 1000);
+      setLeft(remaining);
+      const second = Math.ceil(remaining);
+      if (second > 0 && second <= TIMER_TICK_HAPTIC_SECONDS && second !== lastTick.current) {
+        lastTick.current = second;
+        haptic("tick");
+      }
+      if (remaining <= 0) onTimeUp();
+    }, TIMER_TICK_MS);
+    return () => clearInterval(id);
+  }, [endsAt, onTimeUp]);
+
+  const warn = left < TIMER_WARN_SECONDS;
+  return (
+    <>
+      <div className="h-3 flex-1 overflow-hidden rounded-full bg-line">
+        <div
+          className={`h-full rounded-full transition-[width] duration-100 ${warn ? "bg-terra" : "bg-olive"}`}
+          style={{ width: `${(left / seconds) * 100}%` }}
+        />
+      </div>
+      <span className={`w-9 text-right font-bold tabular-nums ${warn ? "text-terra" : ""}`}>{Math.ceil(left)}</span>
+    </>
   );
 }

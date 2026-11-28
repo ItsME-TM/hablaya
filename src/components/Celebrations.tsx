@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { CELEBRATE_EVENT } from "@/lib/celebrate";
 import { addDays, localDay, type Celebration } from "@/lib/progress";
 import { badgeById } from "@/lib/badges";
+import { GEMS, leagueTier } from "@/lib/rewards";
 import { haptic } from "@/lib/haptics";
 import { sfx } from "@/lib/sfx";
 import { Lola } from "@/components/Lola";
@@ -36,9 +37,11 @@ export function Celebrations() {
       if (current.kind === "streak") {
         sfx.streak();
         haptic("streak");
+      } else if (current.kind === "league" && current.moved < 0) {
+        haptic("nudge"); // moving down isn't a party
       } else {
         sfx.fanfare();
-        haptic(current.kind === "goal" ? "goal" : current.kind === "level" ? "levelUp" : current.kind === "badge" ? "badge" : "crown");
+        haptic(current.kind === "goal" ? "goal" : current.kind === "level" ? "levelUp" : current.kind === "mastered" ? "crown" : "badge");
       }
     }, 250);
     return () => clearTimeout(t);
@@ -73,6 +76,8 @@ export function Celebrations() {
         {current.kind === "level" && <LevelScreen level={current.level} />}
         {current.kind === "badge" && <BadgeScreen id={current.id} />}
         {current.kind === "mastered" && <MasteredScreen />}
+        {current.kind === "reward" && <RewardScreen emoji={current.emoji} title={current.title} detail={current.detail} gems={current.gems} />}
+        {current.kind === "league" && <LeagueScreen tier={current.tier} moved={current.moved} />}
       </div>
       <button
         onClick={() => setQueue((q) => q.slice(1))}
@@ -82,7 +87,7 @@ export function Celebrations() {
       >
         Continue
       </button>
-      {current.kind !== "streak" && <Confetti />}
+      {current.kind !== "streak" && !(current.kind === "league" && current.moved < 0) && <Confetti />}
     </div>
   );
 }
@@ -241,6 +246,53 @@ function MasteredScreen() {
       </ul>
       <p className="anim-rise mt-2 text-muted" style={{ animationDelay: "1.2s" }}>
         5 of 5 crowns. You know this one inside out.
+      </p>
+    </>
+  );
+}
+
+/** Gems from a chest / goal / challenge / friend quest: the prize pops, then the gems count up. */
+function RewardScreen({ emoji, title, detail, gems }: { emoji: string; title: string; detail: string; gems: number }) {
+  return (
+    <>
+      <Hero rays="var(--color-lavender)">
+        <span className="anim-drop-in relative inline-block text-[110px] leading-none">{emoji}</span>
+        <Burst color="var(--color-lavender)" delay={0.5} />
+      </Hero>
+      <p className="anim-rise text-3xl font-bold" style={{ animationDelay: "0.4s" }}>
+        {title}
+      </p>
+      <NumberRoll from={0} to={gems} className="mt-2 text-6xl text-lavender" />
+      <p className="anim-rise text-xl font-bold text-lavender" style={{ animationDelay: "0.6s" }}>
+        💎 gems
+      </p>
+      <p className="anim-rise mt-2 text-muted" style={{ animationDelay: "0.7s" }}>
+        {detail}
+      </p>
+    </>
+  );
+}
+
+/** New league week: promoted (medal drops in, +gems) or moved down (gentle, no confetti). */
+function LeagueScreen({ tier, moved }: { tier: number; moved: 1 | -1 }) {
+  const league = leagueTier(tier);
+  const up = moved > 0;
+  return (
+    <>
+      <Hero rays={league.color}>
+        <span className={`${up ? "anim-drop-in" : "anim-pop"} relative inline-block text-[110px] leading-none`}>{league.emoji}</span>
+        {up && <Burst color={league.color} delay={0.5} />}
+      </Hero>
+      <p className="anim-rise text-sm font-bold uppercase tracking-widest text-muted" style={{ animationDelay: "0.3s" }}>
+        {up ? "Promoted!" : "New week"}
+      </p>
+      <p className="anim-rise text-3xl font-bold" style={{ animationDelay: "0.4s" }}>
+        {league.name} League
+      </p>
+      <p className="anim-rise mt-2 text-muted" style={{ animationDelay: "0.6s" }}>
+        {up
+          ? `Top 3 last week. ¡Olé! +${GEMS.leaguePromotion} 💎`
+          : "You moved down a league. One good week puts you straight back."}
       </p>
     </>
   );

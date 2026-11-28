@@ -27,7 +27,13 @@ export default async function ReviewPage() {
         <Lola mood="smug" size={88} className="mx-auto" />
         <h1 className="mt-3 text-xl font-bold">Nothing to review</h1>
         <p className="mt-1 text-muted">Suspiciously organised of you. Learn new phrases and they&apos;ll come back here at the right time.</p>
-        <div className="mt-5 flex justify-center gap-3">
+        <div className="mt-5 flex flex-wrap justify-center gap-3">
+          <Link href="/review/mistakes" className="btn-3d rounded-full border border-line bg-card px-5 py-2.5 font-semibold">
+            🩹 Practise mistakes
+          </Link>
+          <Link href="/review/audio" className="btn-3d rounded-full border border-line bg-card px-5 py-2.5 font-semibold">
+            🎧 Hands-free
+          </Link>
           <Link href="/words" className="btn-3d rounded-full border border-line bg-card px-5 py-2.5 font-semibold">
             My words
           </Link>

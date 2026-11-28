@@ -65,6 +65,21 @@ export function streakFrom(days: string[], today = todayRef(days)): number {
   return streak;
 }
 
+/**
+ * XP per week for the last `weeks` weeks (Monday to Sunday), oldest first; the last one holds `today`.
+ * `start` is that week's Monday.
+ */
+export function weeklyXp(rows: { day: string; xp: number }[], today: string, weeks: number): { start: string; xp: number }[] {
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  const thisMonday = addDays(today, -((weekday + 6) % 7));
+  const buckets = Array.from({ length: weeks }, (_, i) => ({ start: addDays(thisMonday, (i - weeks + 1) * 7), xp: 0 }));
+  for (const row of rows) {
+    const bucket = buckets.find((b) => row.day >= b.start && row.day < addDays(b.start, 7));
+    if (bucket) bucket.xp += row.xp;
+  }
+  return buckets;
+}
+
 export type DayState = "active" | "frozen" | "none";
 
 /** The last 7 days ending today, for the streak strip. */
@@ -136,7 +151,11 @@ export type Celebration =
   | { kind: "goal"; goal: number; todayXp: number }
   | { kind: "level"; level: number }
   | { kind: "badge"; id: string }
-  | { kind: "mastered"; crowns: number };
+  | { kind: "mastered"; crowns: number }
+  /** Gems from a quest chest, streak goal, monthly challenge or friend quest. */
+  | { kind: "reward"; emoji: string; title: string; detail: string; gems: number }
+  /** League result at the start of a new week: moved up (1) or down (-1) into `tier`. */
+  | { kind: "league"; tier: number; moved: 1 | -1 };
 
 /** What a finish (lesson, review, story, game, placement) changed, from the server's reply. */
 export type FinishState = {

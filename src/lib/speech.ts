@@ -150,6 +150,26 @@ export function speakQueued(text: string, rate?: number): Promise<void> {
   });
 }
 
+/** English voice for prompts (hands-free review): the Spanish voice reads English badly. */
+const ENGLISH_LANG = "en-US";
+
+/** Says an English prompt with an English voice. Resolves when it finishes (or can't play). */
+export function speakEnglish(text: string): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window) || !text.trim()) return resolve();
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = ENGLISH_LANG;
+    const voices = window.speechSynthesis.getVoices();
+    const voice = voices.find((v) => v.lang === ENGLISH_LANG && v.default) ?? voices.find((v) => v.lang.startsWith("en"));
+    if (voice) u.voice = voice;
+    u.onend = () => resolve();
+    u.onerror = () => resolve();
+    window.speechSynthesis.speak(u);
+    window.speechSynthesis.resume();
+  });
+}
+
 export function stopSpeaking() {
   if (typeof window !== "undefined") window.speechSynthesis?.cancel();
 }

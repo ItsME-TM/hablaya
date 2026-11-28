@@ -4,6 +4,7 @@
  * Soft theme: cloud background, coral primary (also "wrong"), mint success, honey XP, sky + lavender extras.
  * Token names are kept from the first theme (terra / olive / saffron) so every class recolours from here.
  * White text on terra / olive / sky / lavender stays at contrast 3.4+ (bold button text).
+ * --color-chart: the one-series chart colour (checked with the dataviz palette validator in both modes).
  */
 @theme {
   --color-paper: #f5f7fb;
@@ -17,12 +18,21 @@
   --color-olive: #1f9d75;
   --color-sky: #3d8fd9;
   --color-lavender: #7262e8;
+  --color-chart: #1f9d75;
   --font-sans: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-/* Dark: deep blue-grey surfaces, accents a touch brighter so they read on them. */
+/*
+ * Dark: deep blue-grey surfaces, accents a touch brighter so they read on them.
+ * Used when the device is dark (unless Settings says Light), or when Settings says Dark (lib/theme.ts sets
+ * data-theme on <html> before the page paints). The two blocks hold the same values.
+ */
+:root {
+  color-scheme: light;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --color-paper: #121722;
     --color-card: #1a2130;
     --color-ink: #e8edf5;
@@ -34,7 +44,23 @@
     --color-olive: #34c08f;
     --color-sky: #5aa6ee;
     --color-lavender: #9283f5;
+    --color-chart: #29a67b;
   }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #121722;
+  --color-card: #1a2130;
+  --color-ink: #e8edf5;
+  --color-muted: #97a3b8;
+  --color-line: #2a3344;
+  --color-terra: #ef7a68;
+  --color-terra-dark: #d9604f;
+  --color-saffron: #f7b955;
+  --color-olive: #34c08f;
+  --color-sky: #5aa6ee;
+  --color-lavender: #9283f5;
+  --color-chart: #29a67b;
 }
 
 html,
@@ -58,11 +84,24 @@ body {
   box-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 14px rgb(16 24 40 / 0.04);
 }
 
+/*
+ * Pulse ring (mic listening, current lesson on the path). A ring pseudo-element that only scales and fades,
+ * so the GPU animates it; animating box-shadow instead repainted the element every frame.
+ */
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-terra) 50%, transparent); }
-  100% { box-shadow: 0 0 0 22px color-mix(in srgb, var(--color-terra) 0%, transparent); }
+  0% { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(1.6); opacity: 0; }
 }
-.listening { animation: pulse-ring 1.2s ease-out infinite; }
+.listening { position: relative; }
+.listening::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 4px solid color-mix(in srgb, var(--color-terra) 70%, transparent);
+  pointer-events: none;
+  animation: pulse-ring 1.2s ease-out infinite;
+}
 
 /* ---------- Motion ---------- */
 @keyframes slide-up {
@@ -155,8 +194,24 @@ body {
   body.drilling .app-main { padding-left: 2rem; }
 }
 
-/* Focus mode during drills: hide the tab bar */
-body.drilling [data-nav] { display: none; }
+/*
+ * Focus mode (lessons, stories, games; see lib/focusMode.ts): the tab bar slides away. It stays laid out rather
+ * than display:none, because iPhone could leave a fixed bar that came back from display:none without working
+ * tap areas. Hidden = moved off screen + invisible + not tappable.
+ */
+[data-nav] { transition: transform 0.25s ease-out, visibility 0s; }
+body.drilling [data-nav] {
+  transform: translateY(100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.2s ease-in, visibility 0s linear 0.2s;
+}
+@media (min-width: 768px) {
+  body.drilling [data-nav] { transform: translateX(-100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-nav], body.drilling [data-nav] { transition: none; }
+}
 body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
 
 /* Page transition. Opacity only: a transform here would break position:fixed children (feedback bar, confetti). */
@@ -175,7 +230,8 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
 .anim-float-up { animation: float-up 1.1s ease-out forwards; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .anim-slide-up, .anim-card-in, .anim-pop, .anim-shake, .listening, .skeleton, .anim-page, .anim-float-up { animation: none; }
+  .anim-slide-up, .anim-card-in, .anim-pop, .anim-shake, .listening::after, .skeleton, .anim-page, .anim-float-up { animation: none; }
+  .listening::after { opacity: 0.5; }
   .anim-float-up { display: none; }
   .confetti { display: none; }
 }
@@ -233,6 +289,20 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
   .progress-fill { transition: none; }
   .anim-combo-glow, .anim-combo-pop, .anim-answer-bounce, .anim-bob, .anim-pop-over { animation: none; }
   .anim-heart-break { display: none; }
+}
+
+/* Flashcard flip (words/cards): front and back share one spot; turning the card shows the back. */
+.flip-card { perspective: 1000px; }
+.flip-card-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.45s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.flip-card.flipped .flip-card-inner { transform: rotateY(180deg); }
+.flip-card-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.flip-card-back { position: absolute; inset: 0; transform: rotateY(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .flip-card-inner { transition: none; }
 }
 
 /* Typing indicator (Talk) */

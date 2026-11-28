@@ -36,6 +36,11 @@ Create a file called **`.env.local`** in the project folder (you can start from 
 | `OPENROUTER_MODEL` | optional | Model to use. Default: `openrouter/free` |
 | `GROQ_API_KEY` | optional | https://console.groq.com/keys (voice in the home-screen app) |
 | `NEXT_PUBLIC_SITE_URL` | for deploys | Your public URL, e.g. `https://your-app.vercel.app` (defaults to `http://localhost:3000`) |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | optional (reminders) | See **Practice reminders** below |
+| `VAPID_PRIVATE_KEY` | optional (reminders) | See **Practice reminders** below. Secret: never share it |
+| `VAPID_SUBJECT` | optional (reminders) | `mailto:` + an email address push services can contact |
+| `SUPABASE_SERVICE_ROLE_KEY` | optional (reminders) | Supabase → Project Settings → API → `service_role` key. Secret: server only |
+| `REMINDER_CRON_SECRET` | optional (reminders) | Any long random string; the same value goes into the GitHub secret |
 
 ---
 
@@ -50,15 +55,16 @@ npm install
 
 ### 2. Set up Supabase
 1. Create a free project at https://supabase.com.
-2. Open **SQL Editor** and run these four files **in order** (paste each file's contents, then click **Run**):
+2. Open **SQL Editor** and run these five files **in order** (paste each file's contents, then click **Run**):
    | File | What it adds |
    |---|---|
    | `supabase/migrations/0001_init.sql` | Tables for words, attempts, lessons, conversations; security rules; auto-created profiles |
    | `supabase/migrations/0002_progress.sql` | XP, streaks, hearts, badges, lesson path progress, settings |
    | `supabase/migrations/0003_atomic.sql` | Safe saving functions. **The app can't save answers without this.** |
    | `supabase/migrations/0004_gems_leagues.sql` | Gems + shop, weekly leagues, legendary lessons, double-XP boost. Without it those features stay hidden. |
+   | `supabase/migrations/0005_engagement.sql` | Quest chests, streak repair and goals, monthly challenge, friends, reminders, onboarding, faster Home. Needs 0004 first. |
 
-   All four are safe to run again if you're not sure whether you already did.
+   All five are safe to run again if you're not sure whether you already did.
 3. **Authentication → URL Configuration**
    - **Site URL:** `http://localhost:3000` (change it to your Vercel URL later)
    - **Redirect URLs:** add `http://localhost:3000/auth/callback` (and later `https://YOUR-APP.vercel.app/auth/callback`)
@@ -103,6 +109,21 @@ Open http://localhost:3000, enter your email, and click the sign-in link you rec
 4. In Supabase (Authentication → URL Configuration), set the **Site URL** to your Vercel URL and add `https://YOUR-APP.vercel.app/auth/callback` to **Redirect URLs**.
 
 Every push also runs **GitHub Actions CI** (`.github/workflows/ci.yml`): typecheck, lint, tests and a build.
+
+## Practice reminders (optional)
+
+A daily push notification at the hour each learner picks in Settings, skipped on days they already practised.
+On iPhone it works in the **home-screen app** (iOS 16.4 or later), not in a Safari tab.
+
+1. Make the keys once: `npx web-push generate-vapid-keys`. Put the public key in `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and
+   the private key in `VAPID_PRIVATE_KEY`. Set `VAPID_SUBJECT` to `mailto:you@example.com`.
+2. Add `SUPABASE_SERVICE_ROLE_KEY` (the sender reads every learner's reminder hour) and a long random
+   `REMINDER_CRON_SECRET`. Add all five to Vercel's environment variables and redeploy.
+3. In GitHub → Settings → Secrets and variables → Actions, add `APP_URL` (your Vercel URL) and
+   `REMINDER_CRON_SECRET` (same value). `.github/workflows/reminders.yml` then runs every hour; you can also run
+   it by hand from the Actions tab to test.
+
+Without these, Settings just says reminders aren't set up, and everything else works.
 
 ## Install on iPhone
 
