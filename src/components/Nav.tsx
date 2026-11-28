@@ -22,9 +22,11 @@ export function Nav() {
   if (path.startsWith("/login")) return null;
   return (
     // Phones: tab bar at the bottom. Tablets and desktops (md+): sidebar on the left.
+    // z-40 + isolate: above anything in the page (game cards, their tap labels, popovers at z-20/z-30), so page
+    // content can never cover the tabs; still below sheets (z-50) and celebrations (z-60).
     <nav
       data-nav
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card md:inset-y-0 md:right-auto md:w-56 md:border-r md:border-t-0"
+      className="fixed inset-x-0 bottom-0 isolate z-40 border-t border-line bg-card md:inset-y-0 md:right-auto md:w-56 md:border-r md:border-t-0"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <Link href="/" className="hidden px-6 pb-6 pt-8 text-2xl font-bold md:block">
