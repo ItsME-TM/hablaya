@@ -28,7 +28,7 @@ export default async function ShopPage() {
         <Avatar look={myLook} size={64} label="Your avatar" />
         <span className="flex-1">
           <span className="block text-lg font-bold">👗 Wardrobe</span>
-          <span className="block text-sm text-muted">Outfits, hats, glasses, frames, backgrounds and pets. Legendary pieces included!</span>
+          <span className="block text-sm text-muted">3D heroes, creatures, wings, gear, colours & effects. Legendary pieces included!</span>
         </span>
         <span className="text-2xl text-muted">›</span>
       </Link>

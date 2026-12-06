@@ -23,8 +23,9 @@ import { Avatar, type AvatarHighlight } from "@/components/Avatar";
 import { AvatarEffect } from "@/components/AvatarEffect";
 import { HeroStage } from "@/components/HeroStage";
 import { HeroThumb } from "@/components/HeroThumb";
+import type { HeroCapabilities } from "@/components/heroDressing";
 import { availableHeroes } from "@/lib/heroFiles";
-import { GEAR, HEROES_WITHOUT_GEAR, TINTS } from "@/data/heroes";
+import { GEAR, HEROES_WITHOUT_GEAR, TINTS, heroModel } from "@/data/heroes";
 import { Sheet } from "@/components/Sheet";
 
 type Status = { ok: boolean; text: string } | null;
@@ -42,8 +43,8 @@ const GEM_ROLL_MS = 600;
 const STAGE_SIZE = 240;
 /** Card pictures for the hat / cape on-off pieces. */
 const PART_EMOJI: Record<string, string> = { headgear_on: "🎩", headgear_off: "🙂", cape_on: "🧣", cape_off: "🙂" };
-/** Slots that only matter to heroes with hands, a hat and a cape. */
-const GEAR_SLOTS = new Set<AvatarSlot>(["gearRight", "gearLeft", "headgear", "cape"]);
+/** Slots that only apply to KayKit humanoid rigs with hand/chest/hat/cape parts. */
+const GEAR_SLOTS = new Set<AvatarSlot>(["gearRight", "gearLeft", "back", "headgear", "cape"]);
 
 /** Counts smoothly from the last shown value to `value` (gems going down after a buy). */
 function useRollingNumber(value: number): number {
@@ -101,7 +102,12 @@ export function AvatarStudio({
   /** Heroes whose model file is on the server (null while checking). */
   const [heroFiles, setHeroFiles] = useState<Set<string> | null>(null);
   const [cheerKey, setCheerKey] = useState(0);
+  const [capabilities, setCapabilities] = useState<HeroCapabilities | null>(null);
   const noGear = HEROES_WITHOUT_GEAR.has(draft.hero);
+
+  useEffect(() => {
+    setCapabilities(null);
+  }, [draft.hero]);
 
   useEffect(() => {
     let active = true;
@@ -164,7 +170,7 @@ export function AvatarStudio({
     }
     setDraft((look) => ({ ...look, [item.slot]: item.id }));
     flash(item.slot);
-    if (item.slot === "gearRight" || item.slot === "gearLeft") setCheerKey((key) => key + 1); // show off the new gear
+    if (item.slot === "gearRight" || item.slot === "gearLeft" || item.slot === "back") setCheerKey((key) => key + 1); // show off the new gear
   }
 
   async function buy(item: CosmeticItem) {
@@ -297,7 +303,8 @@ export function AvatarStudio({
               heroId={draft.hero}
               height={STAGE_SIZE}
               cheerKey={cheerKey}
-              dress={{ gearRight: draft.gearRight, gearLeft: draft.gearLeft, tint: draft.tint, headgear: draft.headgear, cape: draft.cape }}
+              onCapabilities={setCapabilities}
+              dress={{ gearRight: draft.gearRight, gearLeft: draft.gearLeft, back: draft.back, tint: draft.tint, headgear: draft.headgear, cape: draft.cape }}
               fallback={
                 <div className="flex flex-col items-center gap-2">
                   <Avatar look={draft} size={150} label="Your avatar" alive />
@@ -416,7 +423,17 @@ export function AvatarStudio({
 
         {noGear && GEAR_SLOTS.has(slot) && (
           <p className="anim-rise mt-3 rounded-2xl bg-line/50 px-3 py-2 text-sm text-muted">
-            🐉 Dragons don&apos;t hold things or wear hats. Pick a knight, mage or other hero to use these.
+            {heroModel(draft.hero)?.emoji ?? "🐉"} Creatures and bots don&apos;t hold gear, wings or wear hats — colour themes still work! Pick a knight, mage, rogue or skeleton to equip these.
+          </p>
+        )}
+        {!noGear && capabilities && slot === "headgear" && !capabilities.hasHeadgear && (
+          <p className="anim-rise mt-3 rounded-2xl bg-line/50 px-3 py-2 text-sm text-muted">
+            🙂 This hero doesn&apos;t wear a removable hat or helmet.
+          </p>
+        )}
+        {!noGear && capabilities && slot === "cape" && !capabilities.hasCape && (
+          <p className="anim-rise mt-3 rounded-2xl bg-line/50 px-3 py-2 text-sm text-muted">
+            🧣 This hero doesn&apos;t wear a cape.
           </p>
         )}
         <ul key={slot} className="mt-3 grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">

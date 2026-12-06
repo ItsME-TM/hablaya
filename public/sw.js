@@ -1,8 +1,8 @@
 // HablaYa service worker: caches the app shell so it opens offline.
 // v3: page-data requests (RSC) are left to the browser, and page loads give up on a slow network after
 // a few seconds, so a hung request can never freeze in-app navigation.
-// v4: practice reminders (push + notification tap) and the next few lessons kept for offline use.
-const CACHE = "hablaya-v4";
+// v5: updated 3D dragon, new creatures, gear, and Draco WASM decoder cached for fast loads.
+const CACHE = "hablaya-v5";
 /** At most this many lesson pages are kept per request from the Learn page. */
 const MAX_PRECACHE_PAGES = 10;
 const SHELL = ["/", "/learn", "/review", "/manifest.webmanifest", "/icons/icon-192.png"];
@@ -51,7 +51,7 @@ self.addEventListener("fetch", (event) => {
 
   // Cache first for files that never change (hashed build files, icons): instant repeat loads.
   const immutable =
-    url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || /\.(png|svg|woff2?|glb)$/.test(url.pathname);
+    url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || /\.(png|svg|woff2?|glb|wasm)$/.test(url.pathname);
   if (immutable) {
     event.respondWith(
       caches.match(req).then(

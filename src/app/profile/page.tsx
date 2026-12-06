@@ -96,6 +96,14 @@ export default async function ProfilePage() {
         <HeroStage
           heroId={myLook.hero}
           height={HERO_HEIGHT}
+          dress={{
+            gearRight: myLook.gearRight,
+            gearLeft: myLook.gearLeft,
+            back: myLook.back,
+            tint: myLook.tint,
+            headgear: myLook.headgear,
+            cape: myLook.cape,
+          }}
           fallback={<Avatar look={myLook} size={150} label={`${name}'s avatar`} effect />}
         />
         <p className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-xs font-semibold text-muted">

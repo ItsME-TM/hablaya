@@ -257,7 +257,7 @@ export default async function Home() {
         <Link href="/avatar" className="card flex items-center justify-between p-5">
           <div>
             <p className="text-lg font-semibold">Wardrobe</p>
-            <p className="text-sm text-muted">Spend 💎 on outfits, hats, pets & more</p>
+            <p className="text-sm text-muted">Spend 💎 on 3D heroes, creatures, wings, gear & effects</p>
           </div>
           <Avatar look={myLook} size={44} label="Your avatar" />
         </Link>

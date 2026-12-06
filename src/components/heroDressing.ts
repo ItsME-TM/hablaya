@@ -3,13 +3,28 @@ import type { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { CAPE_MESH, GEAR, HAND_BONES, HEADGEAR_MESH, TINTS, UNTINTED_MESH } from "@/data/heroes";
 
 /*
- * Dressing a loaded 3D hero (browser only, used by Hero3D): hand-held gear on the hand bones, hat / cape on or off,
- * and a colour theme (a small hue / saturation / brightness shader on the coloured parts). Applied to the hero that
- * is already on screen, so changing an option never reloads the model.
+ * Dressing a loaded 3D hero (browser only, used by Hero3D): hand-held gear on the hand bones, back gear/wings
+ * on the chest bone, hat / cape on or off, and a colour theme (a hue / saturation / brightness shader on the
+ * coloured parts). Applied to the hero already on screen, so changing an option never reloads the model.
  */
 
-export type HeroDress = { gearRight: string; gearLeft: string; tint: string; headgear: string; cape: string };
-type Hand = keyof typeof HAND_BONES;
+export type HeroDress = {
+  gearRight: string;
+  gearLeft: string;
+  back?: string;
+  tint: string;
+  headgear: string;
+  cape: string;
+};
+
+export type HeroCapabilities = {
+  hasHands: boolean;
+  hasBack: boolean;
+  hasHeadgear: boolean;
+  hasCape: boolean;
+};
+
+type AttachSlot = keyof typeof HAND_BONES;
 
 /** Shader uniforms of one tinted material. */
 type TintUniforms = {
@@ -57,9 +72,10 @@ function tintUniforms(mesh: THREE.Mesh): TintUniforms | null {
   const uniforms: TintUniforms = { uHue: { value: 0 }, uStrength: { value: 0 }, uSaturation: { value: 1 }, uBrightness: { value: 1 } };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    // Hook after <color_fragment> so both texture maps and vertex/base colors are tinted consistently.
     shader.fragmentShader = TINT_SHADER_HEAD + shader.fragmentShader.replace(
-      "#include <map_fragment>",
-      "#include <map_fragment>\n  diffuseColor.rgb = heroTint(diffuseColor.rgb);",
+      "#include <color_fragment>",
+      "#include <color_fragment>\n  diffuseColor.rgb = heroTint(diffuseColor.rgb);",
     );
   };
   material.customProgramCacheKey = () => "hero-tint";
@@ -77,15 +93,19 @@ export function createDresser(hero: THREE.Object3D, loader: GLTFLoader) {
   // Meshes are named after their glTF node; a skinned mesh's parent can carry the name instead.
   const nameOf = (mesh: THREE.Mesh) => `${mesh.name} ${mesh.parent?.name ?? ""}`;
   const tinted = meshes.filter((mesh) => !UNTINTED_MESH.test(mesh.name) && !UNTINTED_MESH.test(mesh.parent?.name ?? ""));
+  const hasHeadgear = meshes.some((mesh) => HEADGEAR_MESH.test(nameOf(mesh)));
+  const hasCape = meshes.some((mesh) => CAPE_MESH.test(nameOf(mesh)));
 
-  const bones: Record<Hand, THREE.Object3D | undefined> = {
+  const bones: Record<AttachSlot, THREE.Object3D | undefined> = {
     gearRight: HAND_BONES.gearRight.map((name) => hero.getObjectByName(name)).find(Boolean),
     gearLeft: HAND_BONES.gearLeft.map((name) => hero.getObjectByName(name)).find(Boolean),
+    back: HAND_BONES.back.map((name) => hero.getObjectByName(name)).find(Boolean),
   };
   const gearCache = new Map<string, Promise<THREE.Object3D | null>>();
-  const held: Record<Hand, { id: string; object: THREE.Object3D | null }> = {
+  const held: Record<AttachSlot, { id: string; object: THREE.Object3D | null }> = {
     gearRight: { id: "", object: null },
     gearLeft: { id: "", object: null },
+    back: { id: "", object: null },
   };
   let cycle = 0; // turns per second for the rainbow theme
   let hue = 0; // 0-1
@@ -105,15 +125,21 @@ export function createDresser(hero: THREE.Object3D, loader: GLTFLoader) {
     return gearCache.get(id)!;
   }
 
-  function hold(hand: Hand, id: string) {
-    const bone = bones[hand];
-    if (!bone || held[hand].id === id) return;
-    held[hand].object?.removeFromParent();
-    held[hand] = { id, object: null };
+  function hold(slot: AttachSlot, id: string) {
+    const bone = bones[slot];
+    if (!bone || held[slot].id === id) return;
+    held[slot].object?.removeFromParent();
+    held[slot] = { id, object: null };
+    const spec = GEAR[id];
     loadGear(id).then((object) => {
-      if (!object || held[hand].id !== id) return; // changed again while loading
-      bone.add(object);
-      held[hand].object = object;
+      if (!object || held[slot].id !== id) return; // changed again while loading
+      const holder = new THREE.Group();
+      if (spec?.pos) holder.position.set(...spec.pos);
+      if (spec?.rot) holder.rotation.set(...spec.rot);
+      if (spec?.scale !== undefined) holder.scale.setScalar(spec.scale);
+      holder.add(object.clone());
+      bone.add(holder);
+      held[slot].object = holder;
     });
   }
 
@@ -131,15 +157,21 @@ export function createDresser(hero: THREE.Object3D, loader: GLTFLoader) {
     }
   }
 
+  const hasHands = Boolean(bones.gearRight || bones.gearLeft);
+  const hasBack = Boolean(hasHands && bones.back);
+
   return {
     /** Wears this outfit (gear loads in the background). */
     dress(options: HeroDress) {
+      const backId = options.back ?? "back_none";
       hold("gearRight", options.gearRight);
       hold("gearLeft", options.gearLeft);
+      if (hasBack) hold("back", backId);
       for (const mesh of meshes) {
         const name = nameOf(mesh);
         if (HEADGEAR_MESH.test(name)) mesh.visible = options.headgear !== "headgear_off";
         if (CAPE_MESH.test(name)) mesh.visible = options.cape !== "cape_off";
+        if (/_quiver/i.test(name)) mesh.visible = backId === "back_none";
       }
       setTint(options.tint);
     },
@@ -152,8 +184,7 @@ export function createDresser(hero: THREE.Object3D, loader: GLTFLoader) {
         if (uniforms) uniforms.uHue.value = hue;
       }
     },
-    /** True when this hero can hold things (KayKit rig); the dragon can't. */
-    hasHands: Boolean(bones.gearRight || bones.gearLeft),
+    capabilities: { hasHands, hasBack, hasHeadgear, hasCape } satisfies HeroCapabilities,
     /** The gear models, so the caller can free them with the scene. */
     gearModels(): Promise<(THREE.Object3D | null)[]> {
       return Promise.all(gearCache.values());

@@ -1,14 +1,13 @@
 /**
- * Learner avatars: a 3D hero plus its gear, colours and parts, and the frame / background / effect around it.
- * The slots, the catalog (free pieces + pieces bought with gems) and the rules for what a learner may wear.
- * Pure, used by server and browser.
+ * Learner avatars: a 3D hero or creature plus its gear, wings/back piece, colours and parts, and the frame /
+ * background / effect around it. Pure, used by server and browser.
  *
- * Prices and badge unlocks MIRROR the `cosmetic_items` seed in supabase/migrations/0010_hero_gear.sql (the newest
- * full catalog; earlier seeds 0006-0009 hold older rows), which is the real source of truth (buy_cosmetic /
- * save_avatar check there). tests/avatar.test.ts keeps them in step. 3D files: src/data/heroes.ts.
+ * Prices and badge unlocks MIRROR the `cosmetic_items` seed in supabase/migrations/0011_more_heroes_creatures.sql
+ * (the newest full catalog), which is the real source of truth (buy_cosmetic / save_avatar check there).
+ * tests/avatar.test.ts keeps them in step. 3D files: src/data/heroes.ts.
  */
 
-export type AvatarSlot = "hero" | "gearRight" | "gearLeft" | "tint" | "headgear" | "cape" | "effect" | "frame" | "bg";
+export type AvatarSlot = "hero" | "gearRight" | "gearLeft" | "back" | "tint" | "headgear" | "cape" | "effect" | "frame" | "bg";
 export type Rarity = "free" | "common" | "rare" | "epic" | "legendary" | "badge";
 
 export type CosmeticItem = {
@@ -32,7 +31,7 @@ export const SLOT_GROUPS: { id: string; label: string; emoji: string; tabs: Slot
     id: "hero",
     label: "Hero",
     emoji: "🛡️",
-    tabs: [{ slot: "hero", label: "3D heroes", emoji: "🛡️" }],
+    tabs: [{ slot: "hero", label: "3D heroes & creatures", emoji: "🐉" }],
   },
   {
     id: "gear",
@@ -41,6 +40,7 @@ export const SLOT_GROUPS: { id: string; label: string; emoji: string; tabs: Slot
     tabs: [
       { slot: "gearRight", label: "Right hand", emoji: "🗡️" },
       { slot: "gearLeft", label: "Left hand", emoji: "🛡️" },
+      { slot: "back", label: "Back & wings", emoji: "🪽" },
     ],
   },
   {
@@ -79,43 +79,75 @@ const paid = (id: string, slot: AvatarSlot, title: string, rarity: Exclude<Rarit
 const unlock = (id: string, slot: AvatarSlot, title: string, badge: string): CosmeticItem => ({ id, slot, title, rarity: "badge", price: 0, badge });
 
 export const COSMETICS: CosmeticItem[] = [
-  // 3D heroes: chibi models shown in 3D in the wardrobe and on Profile (files listed in src/data/heroes.ts)
+  // 3D heroes & mythical creatures (files listed in src/data/heroes.ts)
   free("hero_knight", "hero", "Knight"),
   free("hero_mage", "hero", "Mage"),
+  paid("hero_skeleton_minion", "hero", "Skeleton squire", "common", 250),
   paid("hero_rogue", "hero", "Rogue", "common", 300),
+  paid("hero_fox", "hero", "Red fox", "common", 400),
   paid("hero_barbarian", "hero", "Barbarian", "rare", 600),
   paid("hero_ranger", "hero", "Ranger", "rare", 700),
+  paid("hero_trex", "hero", "Dino Rex", "rare", 800),
+  paid("hero_mech", "hero", "Mecha bot", "rare", 900),
   paid("hero_skeleton_knight", "hero", "Skeleton knight", "epic", 1000),
   paid("hero_skeleton_mage", "hero", "Skeleton mage", "epic", 1100),
+  paid("hero_skeleton_rogue", "hero", "Skeleton rogue", "epic", 1200),
+  paid("hero_unicorn", "hero", "Crystal unicorn", "epic", 1300),
+  paid("hero_spirit_stag", "hero", "Spirit stag", "epic", 1400),
+  paid("hero_kitsune", "hero", "Kitsune fox", "epic", 1600),
+  paid("hero_griffin", "hero", "Griffin", "legendary", 1800),
+  paid("hero_fire_dragon", "hero", "Crimson dragon", "legendary", 1900),
   paid("hero_dragon", "hero", "Baby dragon", "legendary", 2000),
+  paid("hero_phoenix", "hero", "Phoenix", "legendary", 2500),
 
-  // Right hand (weapons; model files in src/data/heroes.ts GEAR)
+  // Right hand (weapons & props; model files in src/data/heroes.ts GEAR)
   free("right_none", "gearRight", "Empty hand"),
   free("right_sword", "gearRight", "Sword"),
   free("right_wand", "gearRight", "Magic wand"),
   paid("right_dagger", "gearRight", "Dagger", "common", 120),
+  paid("right_torch", "gearRight", "Lit torch", "common", 140),
   paid("right_axe", "gearRight", "Axe", "common", 150),
   paid("right_mug", "gearRight", "Hot chocolate", "rare", 250),
+  paid("right_skeleton_axe", "gearRight", "Bone cleaver", "rare", 280),
   paid("right_staff", "gearRight", "Wizard staff", "rare", 300),
   paid("right_bone_blade", "gearRight", "Bone blade", "rare", 320),
   paid("right_crossbow", "gearRight", "Crossbow", "rare", 350),
+  paid("right_hammer", "gearRight", "War hammer", "rare", 380),
+  paid("right_chalice", "gearRight", "Royal chalice", "epic", 480),
   paid("right_great_sword", "gearRight", "Great sword", "epic", 600),
+  paid("right_golden_sword", "gearRight", "Golden sword", "epic", 620),
   paid("right_great_axe", "gearRight", "Great axe", "epic", 650),
   paid("right_skull_staff", "gearRight", "Skull staff", "legendary", 900),
+  paid("right_scythe", "gearRight", "Shadow scythe", "legendary", 950),
 
-  // Left hand (shields, books, bows)
+  // Left hand (shields, books, bows, potions & lanterns)
   free("left_none", "gearLeft", "Empty hand"),
   free("left_shield_round", "gearLeft", "Round shield"),
   free("left_spellbook", "gearLeft", "Spellbook"),
   paid("left_shield_square", "gearLeft", "Square shield", "common", 120),
+  paid("left_potion", "gearLeft", "Magic potion", "common", 140),
   unlock("left_book_open", "gearLeft", "Scholar's open book", "lessons_25"),
   paid("left_smokebomb", "gearLeft", "Smoke bomb", "rare", 220),
+  paid("left_lantern", "gearLeft", "Glow lantern", "rare", 240),
   paid("left_bow", "gearLeft", "Bow", "rare", 300),
+  paid("left_shield_viking", "gearLeft", "Viking shield", "rare", 320),
   paid("left_shield_spikes", "gearLeft", "Spiky shield", "rare", 350),
+  paid("left_shield_skull", "gearLeft", "Arrow buckler", "rare", 380),
+  paid("left_crystal", "gearLeft", "Arcane crystal", "epic", 520),
   paid("left_shield_royal", "gearLeft", "Royal shield", "epic", 550),
   paid("left_bone_shield", "gearLeft", "Bone shield", "epic", 600),
+  paid("left_golden_bow", "gearLeft", "Golden bow", "legendary", 780),
 
-  // Colour themes (hue shift on cape, body and hat; see TINTS in src/data/heroes.ts)
+  // Back & wings (attached to chest bone)
+  free("back_none", "back", "No back piece"),
+  free("back_quiver", "back", "Ranger quiver"),
+  paid("back_backpack", "back", "Explorer pack", "common", 150),
+  paid("back_halo", "back", "Star halo", "rare", 280),
+  paid("back_angel_wings", "back", "Angel wings", "epic", 500),
+  paid("back_dragon_wings", "back", "Dragon wings", "epic", 550),
+  paid("back_phoenix_wings", "back", "Phoenix wings", "legendary", 850),
+
+  // Colour themes (hue shift on colourful parts; see TINTS in src/data/heroes.ts)
   free("tint_none", "tint", "Original"),
   free("tint_ocean", "tint", "Ocean"),
   free("tint_forest", "tint", "Forest"),
@@ -123,8 +155,12 @@ export const COSMETICS: CosmeticItem[] = [
   paid("tint_violet", "tint", "Violet", "common", 80),
   paid("tint_rose", "tint", "Rose", "rare", 150),
   paid("tint_midnight", "tint", "Midnight", "rare", 150),
+  paid("tint_gold", "tint", "Royal gold", "rare", 180),
+  paid("tint_emerald", "tint", "Emerald", "rare", 180),
+  paid("tint_crimson", "tint", "Crimson", "epic", 280),
   paid("tint_ice", "tint", "Frost", "epic", 300),
   paid("tint_shadow", "tint", "Shadow", "epic", 300),
+  paid("tint_ember", "tint", "Phoenix ember", "epic", 320),
   paid("tint_rainbow", "tint", "Rainbow (shifts!)", "legendary", 800),
 
   // Parts on / off
@@ -150,7 +186,6 @@ export const COSMETICS: CosmeticItem[] = [
   paid("bg_city", "bg", "City nights", "rare", 160),
   paid("bg_fiesta", "bg", "Fiesta", "epic", 300),
   paid("bg_space", "bg", "Outer space", "legendary", 650),
-
 
   // Effects: animated auras around the avatar (see src/components/AvatarEffect.tsx)
   free("effect_none", "effect", "No effect"),
@@ -180,6 +215,7 @@ export const DEFAULT_LOOK: AvatarLook = {
   hero: "hero_knight",
   gearRight: "right_sword",
   gearLeft: "left_shield_round",
+  back: "back_none",
   tint: "tint_none",
   headgear: "headgear_on",
   cape: "cape_on",
