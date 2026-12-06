@@ -95,7 +95,6 @@ export function AvatarStudio({
   // Leaving the page mid-spin stops the slot machine.
   useEffect(() => () => clearInterval(spinTimer.current), []);
 
-  const group = SLOT_GROUPS.find((g) => g.id === groupId) ?? SLOT_GROUPS[0];
   const locked = lockedPieces(draft, owned, badges);
   const changed = !sameLook(draft, saved);
   const shelf = sortForShelf(itemsForSlot(slot));
@@ -344,24 +343,31 @@ export function AvatarStudio({
           ))}
         </div>
 
-        {/* One tab per slot in the group; scrolls sideways inside itself, never the page. */}
-        <div key={group.id} className="anim-rise no-scrollbar mt-3 flex min-w-0 gap-2 overflow-x-auto pb-1">
-          {group.tabs.map((tab) => (
-            <button
-              key={tab.slot}
-              onClick={() => {
-                sfx.tap();
-                setSlot(tab.slot);
-              }}
-              aria-pressed={slot === tab.slot}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${
-                slot === tab.slot ? "border-terra bg-terra text-white" : "border-line bg-card text-muted"
-              }`}
-            >
-              {tab.emoji} {tab.label}
-            </button>
-          ))}
-        </div>
+        {/* One tab row per group, all rendered once; only the chosen group's row is shown. (Swapping a keyed row
+            in and out left stale rows stacked on screen.) Each row scrolls sideways inside itself, never the page. */}
+        {SLOT_GROUPS.map((g) => (
+          <div
+            key={g.id}
+            hidden={g.id !== groupId}
+            className={`no-scrollbar mt-3 min-w-0 gap-2 overflow-x-auto pb-1 ${g.id === groupId ? "anim-rise flex" : "hidden"}`}
+          >
+            {g.tabs.map((tab) => (
+              <button
+                key={tab.slot}
+                onClick={() => {
+                  sfx.tap();
+                  setSlot(tab.slot);
+                }}
+                aria-pressed={slot === tab.slot}
+                className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                  slot === tab.slot ? "border-terra bg-terra text-white" : "border-line bg-card text-muted"
+                }`}
+              >
+                {tab.emoji} {tab.label}
+              </button>
+            ))}
+          </div>
+        ))}
 
         <ul key={slot} className="mt-3 grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {shelf.map((item, i) => {
