@@ -117,15 +117,7 @@ VALUES
   ('bg_beach', 'bg', 130, NULL),
   ('bg_city', 'bg', 160, NULL),
   ('bg_fiesta', 'bg', 300, NULL),
-  ('bg_space', 'bg', 650, NULL),
-  ('pet_none', 'pet', 0, NULL),
-  ('pet_turtle', 'pet', 120, NULL),
-  ('pet_dog', 'pet', 200, NULL),
-  ('pet_cat', 'pet', 200, NULL),
-  ('pet_owl', 'pet', 0, 'night_owl'),
-  ('pet_parrot', 'pet', 350, NULL),
-  ('pet_llama', 'pet', 400, NULL),
-  ('pet_dragon', 'pet', 1000, NULL)
+  ('bg_space', 'bg', 650, NULL)
 ON CONFLICT (id) DO UPDATE
   SET slot = EXCLUDED.slot,
       price = EXCLUDED.price,

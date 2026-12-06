@@ -23,8 +23,8 @@ export type AvatarSlot =
   | "face"
   | "frame"
   | "bg"
-  | "pet"
-  | "effect";
+  | "effect"
+  | "hero";
 export type Rarity = "free" | "common" | "rare" | "epic" | "legendary" | "badge";
 
 export type CosmeticItem = {
@@ -42,8 +42,14 @@ export type AvatarLook = Record<AvatarSlot, string>;
 
 export type SlotTab = { slot: AvatarSlot; label: string; emoji: string };
 
-/** Wardrobe tabs: a group row (Face / Hair / Style / Fun) and, inside each, one tab per slot. */
+/** Wardrobe tabs: a group row (Hero / Style / Face / Hair / Fun) and, inside each, one tab per slot. */
 export const SLOT_GROUPS: { id: string; label: string; emoji: string; tabs: SlotTab[] }[] = [
+  {
+    id: "hero",
+    label: "Hero",
+    emoji: "🛡️",
+    tabs: [{ slot: "hero", label: "3D heroes", emoji: "🛡️" }],
+  },
   {
     id: "style",
     label: "Style",
@@ -85,7 +91,6 @@ export const SLOT_GROUPS: { id: string; label: string; emoji: string; tabs: Slot
     emoji: "✨",
     tabs: [
       { slot: "effect", label: "Effects", emoji: "✨" },
-      { slot: "pet", label: "Pets", emoji: "🐾" },
       { slot: "frame", label: "Frames", emoji: "⭕" },
       { slot: "bg", label: "Backgrounds", emoji: "🌄" },
     ],
@@ -261,34 +266,6 @@ export const COSMETICS: CosmeticItem[] = [
   paid("bg_fiesta", "bg", "Fiesta", "epic", 300),
   paid("bg_space", "bg", "Outer space", "legendary", 650),
 
-  // Pets
-  free("pet_none", "pet", "No pet"),
-  paid("pet_turtle", "pet", "Turtle", "common", 120),
-  paid("pet_dog", "pet", "Puppy", "rare", 200),
-  paid("pet_cat", "pet", "Kitten", "rare", 200),
-  unlock("pet_owl", "pet", "Night owl", "night_owl"),
-  paid("pet_parrot", "pet", "Parrot", "epic", 350),
-  paid("pet_llama", "pet", "Llama", "epic", 400),
-  paid("pet_dragon", "pet", "Baby dragon", "legendary", 1000),
-  paid("pet_frog", "pet", "Froggy", "common", 90),
-  paid("pet_hamster", "pet", "Hamster", "common", 100),
-  paid("pet_bunny", "pet", "Bunny", "common", 120),
-  paid("pet_chick", "pet", "Chick", "common", 80),
-  paid("pet_good_boy", "pet", "Good boy", "common", 150),
-  paid("pet_poodle", "pet", "Poodle", "rare", 220),
-  paid("pet_penguin", "pet", "Penguin", "rare", 180),
-  paid("pet_sloth", "pet", "Sloth", "rare", 200),
-  paid("pet_koala", "pet", "Koala", "rare", 220),
-  paid("pet_panda", "pet", "Panda", "rare", 240),
-  paid("pet_fox", "pet", "Fox", "rare", 250),
-  paid("pet_otter", "pet", "Otter", "epic", 300),
-  paid("pet_ghost", "pet", "Friendly ghost", "epic", 300),
-  paid("pet_octopus", "pet", "Octopus", "epic", 320),
-  paid("pet_robot", "pet", "Robo-buddy", "epic", 350),
-  paid("pet_wolf", "pet", "Wolf", "epic", 380),
-  paid("pet_trex", "pet", "T-rex", "epic", 480),
-  paid("pet_unicorn", "pet", "Unicorn", "legendary", 900),
-  paid("pet_phoenix", "pet", "Phoenix", "legendary", 1200),
 
   // Effects: animated auras around the avatar (see src/components/AvatarEffect.tsx)
   free("effect_none", "effect", "No effect"),
@@ -308,6 +285,16 @@ export const COSMETICS: CosmeticItem[] = [
   paid("effect_rainbow", "effect", "Rainbow", "epic", 420),
   paid("effect_cosmic", "effect", "Cosmic swirl", "legendary", 800),
   paid("effect_gems", "effect", "Gem rain", "legendary", 900),
+
+  // 3D heroes: chibi models shown in 3D in the wardrobe and on Profile (files listed in src/data/heroes.ts)
+  free("hero_knight", "hero", "Knight"),
+  free("hero_mage", "hero", "Mage"),
+  paid("hero_rogue", "hero", "Rogue", "common", 300),
+  paid("hero_barbarian", "hero", "Barbarian", "rare", 600),
+  paid("hero_ranger", "hero", "Hooded ranger", "rare", 700),
+  paid("hero_skeleton_knight", "hero", "Skeleton knight", "epic", 1000),
+  paid("hero_skeleton_mage", "hero", "Skeleton mage", "epic", 1100),
+  paid("hero_dragon", "hero", "Baby dragon", "legendary", 2000),
 ];
 
 export const cosmeticById = (id: string) => COSMETICS.find((c) => c.id === id) ?? null;
@@ -325,6 +312,7 @@ export const DEFAULT_LOOK: AvatarLook = {
   cheeks: "cheeks_blush",
   beard: "beard_none",
   effect: "effect_light",
+  hero: "hero_knight",
   hair: "hair_short",
   hairColor: "hc_brown",
   outfit: "outfit_tee",
@@ -332,7 +320,6 @@ export const DEFAULT_LOOK: AvatarLook = {
   face: "face_none",
   frame: "frame_none",
   bg: "bg_plain",
-  pet: "pet_none",
 };
 
 const SLOTS = Object.keys(DEFAULT_LOOK) as AvatarSlot[];
@@ -385,7 +372,7 @@ export function sameLook(a: AvatarLook, b: AvatarLook): boolean {
   return SLOTS.every((slot) => a[slot] === b[slot]);
 }
 
-/** A random look from pieces the learner may wear ("Surprise me"). Hats, glasses and pets are sometimes left off. */
+/** A random look from pieces the learner may wear ("Surprise me"). */
 export function randomLook(owned: ReadonlySet<string>, badges: ReadonlySet<string>, rand = Math.random): AvatarLook {
   const look = { ...DEFAULT_LOOK };
   for (const slot of SLOTS) {

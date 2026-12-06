@@ -21,6 +21,9 @@ import { sfx } from "@/lib/sfx";
 import { haptic } from "@/lib/haptics";
 import { Avatar, type AvatarHighlight } from "@/components/Avatar";
 import { AvatarEffect } from "@/components/AvatarEffect";
+import { HeroStage } from "@/components/HeroStage";
+import { HeroThumb } from "@/components/HeroThumb";
+import { availableHeroes } from "@/lib/heroFiles";
 import { Sheet } from "@/components/Sheet";
 
 type Status = { ok: boolean; text: string } | null;
@@ -58,7 +61,8 @@ function useRollingNumber(value: number): number {
 }
 
 /**
- * The wardrobe: a big live preview on a glowing stage, tab groups (Style / Face / Hair / Fun) with one tab per slot,
+ * The wardrobe: a big live preview on a glowing stage, tab groups (Hero / Style / Face / Hair / Fun) with one tab per slot,
+ * and a shelf of pieces. In the Hero group the stage shows the 3D hero (drag to turn, tap to cheer);
  * and a shelf of pieces. Tapping a piece tries it on (even ones not owned yet) with a pop and sparkles; locked
  * pieces can be bought right there. Saving checks ownership in the database.
  */
@@ -90,6 +94,23 @@ export function AvatarStudio({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const changeCount = useRef(0);
+  /** Heroes whose model file is on the server (null while checking). */
+  const [heroFiles, setHeroFiles] = useState<Set<string> | null>(null);
+  const [cheerKey, setCheerKey] = useState(0);
+  const showHero = groupId === "hero";
+
+  useEffect(() => {
+    let active = true;
+    availableHeroes().then((ids) => {
+      if (active) setHeroFiles(ids);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  /** A hero is "coming soon" until its model file has been added. */
+  const heroMissing = (item: CosmeticItem) => item.slot === "hero" && heroFiles !== null && !heroFiles.has(item.id);
   const spinTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   // Leaving the page mid-spin stops the slot machine.
@@ -126,6 +147,12 @@ export function AvatarStudio({
       flash(item.slot); // tapping the piece you're wearing gives it a little bounce
       return;
     }
+    if (heroMissing(item)) {
+      setNudge(item.id);
+      setTimeout(() => setNudge(null), 700);
+      setStatus({ ok: false, text: `${item.title} is coming soon.` });
+      return;
+    }
     sfx.tap();
     if (!canWear(item, owned, badges)) {
       setNudge(item.id);
@@ -155,6 +182,7 @@ export function AvatarStudio({
     const look = { ...draft, [item.slot]: item.id };
     setDraft(look);
     flash(item.slot);
+    if (item.slot === "hero") setCheerKey((key) => key + 1);
     if (lockedPieces(look, nowOwned, badges).length === 0) await save(look);
   }
 
@@ -171,7 +199,8 @@ export function AvatarStudio({
     let step = 0;
     spinTimer.current = setInterval(() => {
       step += 1;
-      setDraft(randomLook(owned, badges));
+      // The hero stays: Surprise me mixes the 2D look only.
+      setDraft((look) => ({ ...randomLook(owned, badges), hero: look.hero }));
       sfx.tap();
       if (step < SPIN_STEPS) return;
       clearInterval(spinTimer.current);
@@ -258,9 +287,25 @@ export function AvatarStudio({
                 }
               />
             ))}
-          <div className="relative">
-            <Avatar look={draft} size={184} label="Your avatar" alive highlight={highlight} />
-          </div>
+          {showHero ? (
+            <div key={draft.hero} className="anim-pop relative w-full">
+              <HeroStage
+                heroId={draft.hero}
+                height={STAGE_SIZE}
+                cheerKey={cheerKey}
+                fallback={
+                  <div className="flex flex-col items-center gap-2">
+                    <HeroThumb heroId={draft.hero} size={150} />
+                    <p className="text-xs font-semibold text-muted">3D model not added yet</p>
+                  </div>
+                }
+              />
+            </div>
+          ) : (
+            <div className="relative">
+              <Avatar look={draft} size={184} label="Your avatar" alive highlight={highlight} />
+            </div>
+          )}
           <span key={`fx-front-${draft.effect}`} className="pointer-events-none absolute left-1/2 top-0 h-60 w-60 -translate-x-1/2">
             <AvatarEffect effect={draft.effect} size={STAGE_SIZE} layer="front" />
           </span>
@@ -327,13 +372,13 @@ export function AvatarStudio({
 
       <section className="mt-5 min-w-0 md:mt-0">
         {/* Group row: Style / Face / Hair / Fun */}
-        <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-line/50 p-1.5">
+        <div className="grid grid-cols-5 gap-1 rounded-2xl bg-line/50 p-1.5">
           {SLOT_GROUPS.map((g) => (
             <button
               key={g.id}
               onClick={() => chooseGroup(g.id)}
               aria-pressed={groupId === g.id}
-              className={`min-w-0 rounded-xl py-2 text-sm font-bold transition-colors ${
+              className={`min-w-0 truncate rounded-xl py-2 text-xs font-bold transition-colors sm:text-sm ${
                 groupId === g.id ? "bg-card text-terra shadow-sm" : "text-muted"
               }`}
             >
@@ -385,7 +430,11 @@ export function AvatarStudio({
                   style={wearing ? { borderColor: rarity.color } : undefined}
                 >
                   <span className={`relative ${mine ? "" : "opacity-90"}`}>
-                    <Avatar look={{ ...draft, [item.slot]: item.id }} size={72} label={item.title} effect={item.slot === "effect"} />
+                    {item.slot === "hero" ? (
+                      <HeroThumb heroId={item.id} size={72} dim={heroMissing(item)} />
+                    ) : (
+                      <Avatar look={{ ...draft, [item.slot]: item.id }} size={72} label={item.title} effect={item.slot === "effect"} />
+                    )}
                     {!mine && (
                       <span className="absolute -left-1 -top-1 rounded-full bg-card px-1 text-xs shadow-sm" aria-hidden>
                         🔒
@@ -400,7 +449,9 @@ export function AvatarStudio({
                     {rarity.label}
                   </span>
                   <span className="w-full truncate text-xs font-semibold text-muted">
-                    {wearing
+                    {heroMissing(item)
+                      ? "Coming soon"
+                      : wearing
                       ? "✓ Wearing"
                       : mine
                         ? item.price > 0 || item.badge
@@ -436,7 +487,11 @@ export function AvatarStudio({
                 />
               )}
               <div key={justBought ? "owned" : "preview"} className={`relative ${justBought ? "anim-flip-in" : "anim-pop"}`}>
-                <Avatar look={{ ...draft, [buying.slot]: buying.id }} size={150} label={buying.title} alive effect />
+                {buying.slot === "hero" ? (
+                  <HeroThumb heroId={buying.id} size={150} />
+                ) : (
+                  <Avatar look={{ ...draft, [buying.slot]: buying.id }} size={150} label={buying.title} alive effect />
+                )}
                 {justBought && (
                   <span className="stamp-in absolute -right-4 -top-2 rounded-xl border-2 border-terra bg-card px-2 py-0.5 text-sm font-black text-terra">
                     NEW!

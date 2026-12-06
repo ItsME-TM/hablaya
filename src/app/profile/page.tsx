@@ -6,10 +6,14 @@ import { shownBadges } from "@/lib/badges";
 import { levelInfo, longestStreak, streakFrom, todayRef, weeklyXp } from "@/lib/progress";
 import { isMonthlyBadge, leagueTier, monthLabel } from "@/lib/rewards";
 import { WeeklyXpChart } from "@/components/WeeklyXpChart";
+import { HeroStage } from "@/components/HeroStage";
+import { cosmeticById } from "@/lib/avatar";
 import { CopyCode } from "@/components/CopyCode";
 
 export const dynamic = "force-dynamic";
 
+/** Height of the 3D hero on Profile (px). */
+const HERO_HEIGHT = 260;
 /** Weeks of XP in the chart. */
 const CHART_WEEKS = 12;
 /** League weeks listed. */
@@ -84,6 +88,22 @@ export default async function ProfilePage() {
           </p>
           <p className="truncate text-xs text-muted">{user?.email}</p>
         </div>
+      </section>
+
+      {/* The learner's 3D hero (three.js loads only here and in the wardrobe). Without a model file: the 2D avatar. */}
+      <section className="card anim-rise relative mt-4 overflow-hidden">
+        <div className="absolute inset-0 opacity-40" style={{ background: "radial-gradient(circle at 50% 70%, var(--color-saffron), transparent 65%)" }} />
+        <HeroStage
+          heroId={myLook.hero}
+          height={HERO_HEIGHT}
+          fallback={<Avatar look={myLook} size={150} label={`${name}'s avatar`} effect />}
+        />
+        <p className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-xs font-semibold text-muted">
+          {cosmeticById(myLook.hero)?.title ?? "Hero"} · drag to turn, tap to cheer ·{" "}
+          <Link href="/avatar" className="pointer-events-auto font-bold text-terra">
+            change
+          </Link>
+        </p>
       </section>
 
       <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">

@@ -4,10 +4,10 @@ import { AvatarEffect, effectTint } from "@/components/AvatarEffect";
 
 /*
  * A learner's avatar: a round portrait built from layers (background scene, body + outfit, head, face parts, hair,
- * face item, hat), a frame ring around it and an optional pet. Plain SVG + CSS with no hooks, so it renders in
+ * face item, hat), a frame ring around it. Plain SVG + CSS with no hooks, so it renders in
  * server and client components alike, and no SVG gradient ids (they break when two avatars share a page).
  *
- * Everything (pet included) stays inside the `size` × `size` box, so an avatar never pushes the page sideways.
+ * Everything stays inside the `size` × `size` box, so an avatar never pushes the page sideways.
  */
 
 const INK = "#2b2118";
@@ -65,42 +65,8 @@ const FRAME: Record<string, { ring: string; glow?: string; spin?: boolean }> = {
   frame_galaxy: { ring: "conic-gradient(#1d1452, #7262e8, #e25fd0, #5ec8ff, #1d1452)", glow: "#9b7bff", spin: true },
 };
 
-/** How a pet moves (CSS classes .pet-*). */
-type PetMotion = "bob" | "hop" | "float" | "sway";
-/** Each pet: an emoji, or "phoenix" for the hand-drawn one. */
-const PET: Record<string, { art: string; motion: PetMotion }> = {
-  pet_turtle: { art: "🐢", motion: "bob" },
-  pet_dog: { art: "🐶", motion: "hop" },
-  pet_cat: { art: "🐱", motion: "bob" },
-  pet_owl: { art: "🦉", motion: "sway" },
-  pet_parrot: { art: "🦜", motion: "float" },
-  pet_llama: { art: "🦙", motion: "bob" },
-  pet_dragon: { art: "🐉", motion: "float" },
-  pet_frog: { art: "🐸", motion: "hop" },
-  pet_hamster: { art: "🐹", motion: "hop" },
-  pet_bunny: { art: "🐰", motion: "hop" },
-  pet_chick: { art: "🐥", motion: "hop" },
-  pet_good_boy: { art: "🐕", motion: "hop" },
-  pet_poodle: { art: "🐩", motion: "bob" },
-  pet_penguin: { art: "🐧", motion: "sway" },
-  pet_sloth: { art: "🦥", motion: "sway" },
-  pet_koala: { art: "🐨", motion: "bob" },
-  pet_panda: { art: "🐼", motion: "bob" },
-  pet_fox: { art: "🦊", motion: "bob" },
-  pet_otter: { art: "🦦", motion: "float" },
-  pet_ghost: { art: "👻", motion: "float" },
-  pet_octopus: { art: "🐙", motion: "sway" },
-  pet_robot: { art: "🤖", motion: "bob" },
-  pet_wolf: { art: "🐺", motion: "bob" },
-  pet_trex: { art: "🦖", motion: "hop" },
-  pet_unicorn: { art: "🦄", motion: "float" },
-  pet_phoenix: { art: "phoenix", motion: "float" },
-};
-
 /** Share of the avatar's width taken by the frame ring on each side. */
 const RING_SHARE = 0.07;
-/** Pet size as a share of the avatar's width. */
-const PET_SHARE = 0.38;
 
 /** A slot that just changed (wardrobe try-on): its layer pops in. `key` restarts the animation on every change. */
 export type AvatarHighlight = { slot: AvatarSlot; key: number };
@@ -126,7 +92,6 @@ export function Avatar({
 }) {
   const frame = FRAME[look.frame];
   const ring = frame ? Math.max(2, Math.round(size * RING_SHARE)) : Math.max(1, Math.round(size * 0.025));
-  const pet = PET[look.pet];
   const skin = SKIN[look.skin] ?? SKIN.skin_peach;
   const hairColor = HAIR_COLOR[look.hairColor] ?? HAIR_COLOR.hc_brown;
   const eyeColor = EYE_COLOR[look.eyeColor] ?? EYE_COLOR.ec_brown;
@@ -144,7 +109,6 @@ export function Avatar({
     padding: ring,
     boxShadow: glow ? `0 0 ${Math.round(size * 0.12)}px ${glow}66` : undefined,
   };
-  const petSize = Math.round(size * PET_SHARE);
 
   return (
     <span role="img" aria-label={label} className={`relative inline-block shrink-0 align-middle ${className}`} style={{ width: size, height: size }}>
@@ -208,19 +172,6 @@ export function Avatar({
         </span>
       </span>
       {effect && <AvatarEffect key={layer(["effect"]).key} effect={look.effect} size={size} layer="front" className="rounded-full" />}
-      {pet && (
-        // Inside the box (bottom-right corner), so the avatar never overflows its own size.
-        <span
-          aria-hidden
-          key={layer(["pet"]).key}
-          className={`absolute bottom-0 right-0 flex items-end justify-center ${highlight?.slot === "pet" ? "avatar-pet-in" : ""}`}
-          style={{ width: petSize, height: petSize }}
-        >
-          <span className={`block leading-none drop-shadow pet-${pet.motion}`} style={{ fontSize: Math.round(petSize * 0.86) }}>
-            {pet.art === "phoenix" ? <Phoenix size={petSize} /> : pet.art}
-          </span>
-        </span>
-      )}
     </span>
   );
 }
@@ -842,30 +793,7 @@ function HairFront({ hair, color }: { hair: string; color: string }) {
   }
 }
 
-/* ---------- Pets ---------- */
-
-/** The hand-drawn Phoenix: a fiery bird whose tail flickers and wings flap (CSS .phoenix-*). */
-function Phoenix({ size }: { size: number }) {
-  return (
-    <svg viewBox="0 0 40 40" width={size} height={size} aria-hidden className="block overflow-visible">
-      <g className="phoenix-flame">
-        <path d="M14 26 Q4 30 2 38 Q9 33 13 33 Q8 37 9 40 Q14 34 18 31 Z" fill="#ff3d2e" />
-        <path d="M15 27 Q8 31 7 37 Q12 33 16 31 Z" fill="#ffb03b" />
-      </g>
-      <ellipse cx="22" cy="24" rx="9" ry="7" fill="#ff6a2e" />
-      <ellipse cx="23" cy="26" rx="5" ry="3.6" fill="#ffd23b" />
-      <g className="phoenix-wing">
-        <path d="M20 21 Q14 8 24 4 Q22 12 28 10 Q26 16 30 16 Q26 22 20 21 Z" fill="#ff3d2e" />
-        <path d="M21 20 Q18 11 24 8 Q23 14 27 13 Q25 18 21 20 Z" fill="#ffb03b" />
-      </g>
-      <circle cx="30" cy="16" r="5" fill="#ff6a2e" />
-      <path d="M29 11 Q30 5 33 8 Q31 9 32 12 Z" fill="#ffd23b" />
-      <circle cx="31.5" cy="15.2" r="1.1" fill={INK} />
-      <circle cx="31.9" cy="14.8" r="0.35" fill="#ffffff" />
-      <path d="M34.5 16 L38.5 17.2 L34.5 18.4 Z" fill="#f2c14e" />
-    </svg>
-  );
-}
+/* ---------- Small shapes ---------- */
 
 function Heart({ x, y, scale = 1 }: { x: number; y: number; scale?: number }) {
   const w = 5.5 * scale;

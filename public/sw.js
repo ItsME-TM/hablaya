@@ -51,7 +51,7 @@ self.addEventListener("fetch", (event) => {
 
   // Cache first for files that never change (hashed build files, icons): instant repeat loads.
   const immutable =
-    url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || /\.(png|svg|woff2?)$/.test(url.pathname);
+    url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || /\.(png|svg|woff2?|glb)$/.test(url.pathname);
   if (immutable) {
     event.respondWith(
       caches.match(req).then(
