@@ -439,26 +439,18 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
    `clip` (not `hidden`) so position: sticky keeps working. */
 html, body { overflow-x: clip; }
 
-/* ---------- Avatar: layers that pop in when tried on, breathing, blinking, pets ---------- */
-/* SVG groups animate around their own centre. */
-.avatar-layer-in, .avatar-hat-in, .avatar-blink, .avatar-breathe { transform-box: fill-box; transform-origin: center; }
+/* ---------- Avatar: the portrait pops in when tried on, and breathes ---------- */
+.avatar-layer-in, .avatar-breathe { transform-box: fill-box; transform-origin: center; }
 @keyframes avatar-layer-in {
   0% { transform: scale(0.6); opacity: 0; }
   60% { transform: scale(1.12); opacity: 1; }
   100% { transform: scale(1); }
-}
-@keyframes avatar-hat-in {
-  0% { transform: translateY(-60%) rotate(-12deg); opacity: 0; }
-  55% { transform: translateY(6%) rotate(4deg); opacity: 1; }
-  75% { transform: translateY(-3%) rotate(-2deg); }
-  100% { transform: translateY(0) rotate(0); }
 }
 @keyframes avatar-fade-in {
   from { opacity: 0; transform: scale(1.08); }
   to { opacity: 1; transform: scale(1); }
 }
 .avatar-layer-in { animation: avatar-layer-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
-.avatar-hat-in { animation: avatar-hat-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2); transform-origin: bottom center; }
 .avatar-bg-in, .avatar-ring-in { animation: avatar-fade-in 0.5s ease-out; }
 
 @keyframes avatar-breathe {
@@ -466,11 +458,6 @@ html, body { overflow-x: clip; }
   50% { transform: translateY(-0.8%) scaleY(1.01); }
 }
 .avatar-breathe { animation: avatar-breathe 3.2s ease-in-out infinite; transform-origin: bottom center; }
-@keyframes avatar-blink {
-  0%, 92%, 100% { transform: scaleY(1); }
-  95% { transform: scaleY(0.08); }
-}
-.avatar-blink { animation: avatar-blink 4.2s ease-in-out infinite; }
 
 /* ---------- Wardrobe ---------- */
 /* Glowing stage behind the big preview. */
@@ -530,7 +517,7 @@ html, body { overflow-x: clip; }
 .wiggle { animation: wiggle 0.35s ease-in-out 2; }
 
 @media (prefers-reduced-motion: reduce) {
-  .avatar-layer-in, .avatar-hat-in, .avatar-bg-in, .avatar-ring-in, .avatar-breathe, .avatar-blink,
+  .avatar-layer-in, .avatar-bg-in, .avatar-ring-in, .avatar-breathe,
   .stage-glow, .legendary-glow, .dice-roll, .gem-bump, .stamp-in, .wiggle { animation: none; }
   .sparkle-out, .card-shine::after { display: none; }
 }

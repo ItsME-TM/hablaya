@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { SHARED_ANIMATION_FILES, heroModel } from "@/data/heroes";
+import { createDresser, type HeroDress } from "@/components/heroDressing";
 
 /*
  * One 3D hero, drawn with plain three.js (no React renderer). Loaded only in the browser through HeroStage
@@ -10,6 +11,7 @@ import { SHARED_ANIMATION_FILES, heroModel } from "@/data/heroes";
  * - The model is fitted to the box automatically, whatever size it was made at.
  * - It plays an "idle" clip if it has one (or one from SHARED_ANIMATION_FILES); tapping plays a happy clip.
  * - Drag sideways to turn it; it drifts back to face you.
+ * - `dress` (gear, colours, hat / cape) is applied to the hero on screen, so changing it never reloads the model.
  * - Drawing stops while the box is off screen or the tab is hidden, and everything is freed on unmount.
  */
 
@@ -95,10 +97,13 @@ export default function Hero3D({
   heroId,
   height = 280,
   cheerKey = 0,
+  dress,
   fallback,
   className = "",
 }: {
   heroId: string;
+  /** Gear, colour theme and parts (pieces of the look). */
+  dress?: HeroDress;
   height?: number;
   /** Change this number to make the hero cheer (e.g. after buying or saving). */
   cheerKey?: number;
@@ -108,6 +113,10 @@ export default function Hero3D({
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const cheerRef = useRef<() => void>(() => {});
+  /** Applies a dress to the loaded hero (a no-op until it has loaded). */
+  const dressRef = useRef<(options: HeroDress) => void>(() => {});
+  const dressValue = useRef(dress);
+  dressValue.current = dress;
   const [status, setStatus] = useState<Status>("loading");
   const file = heroModel(heroId)?.file;
 
@@ -140,6 +149,7 @@ export default function Hero3D({
     let idleAction: THREE.AnimationAction | null = null;
     let happyAction: THREE.AnimationAction | null = null;
     let model: THREE.Object3D | null = null;
+    let dresser: ReturnType<typeof createDresser> | null = null;
     let modelHeight = 1;
     let elapsed = 0;
 
@@ -161,6 +171,7 @@ export default function Hero3D({
       const delta = Math.min(clock.getDelta(), 0.1);
       elapsed += delta;
       mixer?.update(delta);
+      dresser?.update(delta);
       if (model) {
         if (!dragging) {
           const target = reduceMotion ? 0 : Math.sin(elapsed * 0.6) * IDLE_SWAY;
@@ -224,7 +235,10 @@ export default function Hero3D({
           return;
         }
         model = gltf.scene;
-        // Fit: feet on the floor, centred, camera far enough back to see all of it.
+        dresser = createDresser(gltf.scene, loader);
+        dressRef.current = (options) => dresser?.dress(options);
+        if (dressValue.current) dresser.dress(dressValue.current);
+        // Fit (before gear is attached, so a long staff doesn't shrink the hero): feet on the floor, centred, camera far enough back to see all of it.
         const bounds = new THREE.Box3().setFromObject(model);
         const size = bounds.getSize(new THREE.Vector3());
         const center = bounds.getCenter(new THREE.Vector3());
@@ -273,6 +287,9 @@ export default function Hero3D({
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointercancel", onPointerUp);
       mixer?.stopAllAction();
+      dressRef.current = () => {};
+      // Gear that isn't held right now isn't in the scene: free it too.
+      dresser?.gearModels().then((models) => models.forEach((gear) => gear && disposeScene(gear)));
       disposeScene(scene);
       renderer.dispose();
       canvas.remove();
@@ -282,6 +299,12 @@ export default function Hero3D({
   useEffect(() => {
     if (cheerKey > 0) cheerRef.current();
   }, [cheerKey]);
+
+  // Re-dress when a piece changes (compared by value, so a new object with the same pieces does nothing).
+  const dressKey = dress ? `${dress.gearRight}|${dress.gearLeft}|${dress.tint}|${dress.headgear}|${dress.cape}` : "";
+  useEffect(() => {
+    if (dressValue.current) dressRef.current(dressValue.current);
+  }, [dressKey]);
 
   return (
     <div className={`relative w-full ${className}`} style={{ height }}>

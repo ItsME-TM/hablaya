@@ -16,7 +16,7 @@ import {
   itemsForSlot,
 } from "../src/lib/avatar.ts";
 import { BADGES } from "../src/lib/badges.ts";
-import { HERO_MODELS, heroModel } from "../src/data/heroes.ts";
+import { GEAR, HERO_MODELS, TINTS, heroModel } from "../src/data/heroes.ts";
 
 const NONE = new Set<string>();
 
@@ -40,11 +40,9 @@ test("catalog: badge rewards name real badges; paid pieces cost something", () =
   }
 });
 
-test("catalog matches the cosmetic_items seeds in migrations 0006-0009 (prices live in the database)", () => {
-  // Later migrations upsert over earlier ones, so read them in order and let the last row for an id win.
-  const sql = ["0006_avatars.sql", "0007_avatar_more.sql", "0008_avatar_effects.sql", "0009_heroes.sql"]
-    .map((file) => readFileSync(new URL(`../supabase/migrations/${file}`, import.meta.url), "utf8"))
-    .join("\n");
+test("catalog matches the cosmetic_items seed in migration 0010 (prices live in the database)", () => {
+  // 0010 holds the whole current catalog and deletes the 2D slots that earlier seeds added.
+  const sql = readFileSync(new URL("../supabase/migrations/0010_hero_gear.sql", import.meta.url), "utf8");
   const allRows = [...sql.matchAll(/\('([a-z_]+)', '([a-zA-Z]+)', (\d+), (NULL|'[a-z_0-9]+')\)/g)].map((m) => ({
     id: m[1],
     slot: m[2],
@@ -62,68 +60,76 @@ test("catalog matches the cosmetic_items seeds in migrations 0006-0009 (prices l
 
 test("normalizeLook: unknown or wrong-slot pieces fall back to the default", () => {
   assert.deepEqual(normalizeLook(null), DEFAULT_LOOK);
-  const look = normalizeLook({ hat: "hat_crown", face: "hat_beanie", hero: 42, pet: "pet_dog", extra: "x" });
-  assert.equal(look.hat, "hat_crown");
-  assert.equal(look.face, DEFAULT_LOOK.face);
+  const look = normalizeLook({ gearRight: "right_axe", gearLeft: "right_sword", hero: 42, pet: "pet_dog", hat: "hat_crown" });
+  assert.equal(look.gearRight, "right_axe");
+  assert.equal(look.gearLeft, DEFAULT_LOOK.gearLeft);
   assert.equal(look.hero, DEFAULT_LOOK.hero);
-  // Pets were removed (0009): an old saved look's pet is simply dropped.
+  // Pets (0009) and the 2D pieces (0010) were removed: an old saved look simply drops them.
   assert.equal("pet" in look, false);
-  assert.equal("extra" in look, false);
+  assert.equal("hat" in look, false);
+});
+
+test("normalizeLook: a look saved before hero gear keeps its hero and gets the gear defaults", () => {
+  const old = normalizeLook({ hero: "hero_mage", skin: "skin_deep", effect: "effect_fire" });
+  assert.equal(old.hero, "hero_mage");
+  assert.equal(old.effect, "effect_fire");
+  assert.equal(old.gearRight, DEFAULT_LOOK.gearRight);
+  assert.equal(old.tint, DEFAULT_LOOK.tint);
 });
 
 test("canWear / lockedPieces / wearableLook: bought, badge and free pieces", () => {
-  const crown = cosmeticById("hat_crown")!;
-  const grad = cosmeticById("hat_grad")!;
-  assert.equal(canWear(crown, NONE, NONE), false);
-  assert.equal(canWear(crown, new Set(["hat_crown"]), NONE), true);
-  assert.equal(canWear(grad, NONE, NONE), false);
-  assert.equal(canWear(grad, NONE, new Set([grad.badge!])), true);
+  const axe = cosmeticById("right_great_axe")!;
+  const book = cosmeticById("left_book_open")!;
+  assert.equal(canWear(axe, NONE, NONE), false);
+  assert.equal(canWear(axe, new Set([axe.id]), NONE), true);
+  assert.equal(canWear(book, NONE, NONE), false);
+  assert.equal(canWear(book, NONE, new Set([book.badge!])), true);
 
-  const trying = { ...DEFAULT_LOOK, hat: "hat_crown", hero: "hero_dragon" };
+  const trying = { ...DEFAULT_LOOK, gearRight: axe.id, hero: "hero_dragon" };
   assert.deepEqual(
     lockedPieces(trying, new Set(["hero_dragon"]), NONE).map((i) => i.id),
-    ["hat_crown"],
+    [axe.id],
   );
   assert.deepEqual(wearableLook(trying, new Set(["hero_dragon"]), NONE), { ...DEFAULT_LOOK, hero: "hero_dragon" });
 });
 
 test("randomLook only uses wearable pieces; sameLook; shelf order", () => {
+  const owned = new Set(["right_skull_staff"]);
   for (let i = 0; i < 30; i++) {
-    const look = randomLook(new Set(["hat_crown"]), NONE);
-    assert.equal(lockedPieces(look, new Set(["hat_crown"]), NONE).length, 0);
+    const look = randomLook(owned, NONE);
+    assert.equal(lockedPieces(look, owned, NONE).length, 0);
   }
   assert.ok(sameLook(DEFAULT_LOOK, { ...DEFAULT_LOOK }));
-  assert.ok(!sameLook(DEFAULT_LOOK, { ...DEFAULT_LOOK, hat: "hat_cap" }));
-  const shelf = sortForShelf(itemsForSlot("hat"));
+  assert.ok(!sameLook(DEFAULT_LOOK, { ...DEFAULT_LOOK, tint: "tint_ocean" }));
+  const shelf = sortForShelf(itemsForSlot("gearRight"));
   assert.equal(shelf[0].price, 0);
-  assert.equal(shelf.at(-1)?.id, "hat_crown");
+  assert.equal(shelf.at(-1)?.id, "right_skull_staff");
 });
 
-test("heroes: every hero has a model, two are free, and pets are gone", () => {
+test("heroes: every hero has a model, two are free, and the 2D pieces are gone", () => {
   const heroes = itemsForSlot("hero");
   assert.ok(heroes.length >= 6);
   for (const hero of heroes) assert.ok(heroModel(hero.id), `model entry for ${hero.id}`);
   assert.deepEqual(new Set(HERO_MODELS.map((m) => m.id)), new Set(heroes.map((h) => h.id)));
   assert.ok(heroes.filter((h) => h.price === 0).length >= 2);
-  assert.equal(COSMETICS.some((c) => c.id.startsWith("pet_")), false);
-  for (const slot of ["faceShape", "eyes", "eyeColor", "brows", "nose", "mouth", "cheeks", "beard"] as const) {
-    assert.ok(itemsForSlot(slot).filter((i) => i.price === 0).length >= 4, slot);
-  }
+  assert.equal(COSMETICS.some((c) => /^(pet|hat|outfit|hair|skin|eyes)_/.test(c.id)), false);
   assert.deepEqual(new Set(SLOT_TABS.map((t) => t.slot)), new Set(Object.keys(DEFAULT_LOOK)));
 });
 
-test("0009 refunds owned pets before deleting them, in one transaction", () => {
-  const sql = readFileSync(new URL("../supabase/migrations/0009_heroes.sql", import.meta.url), "utf8");
+test("hero gear and colours: every piece has its model entry or theme", () => {
+  for (const item of [...itemsForSlot("gearRight"), ...itemsForSlot("gearLeft")]) {
+    const gear = GEAR[item.id];
+    assert.ok(gear, `GEAR entry for ${item.id}`);
+    assert.equal(gear.file === null, item.id.endsWith("_none"), item.id);
+  }
+  for (const item of itemsForSlot("tint")) assert.ok(TINTS[item.id], `TINTS entry for ${item.id}`);
+});
+
+test("0010 refunds owned 2D pieces before deleting them, in one transaction", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/0010_hero_gear.sql", import.meta.url), "utf8");
   const refund = sql.indexOf("INSERT INTO public.wallets");
   const removeOwned = sql.indexOf("DELETE FROM public.user_cosmetics");
   const removeItems = sql.indexOf("DELETE FROM public.cosmetic_items");
   assert.ok(sql.includes("BEGIN;") && sql.includes("COMMIT;"));
   assert.ok(refund > 0 && refund < removeOwned && removeOwned < removeItems);
-});
-
-test("normalizeLook: a look saved before the face builder gets the new face defaults", () => {
-  const old = normalizeLook({ skin: "skin_deep", hat: "hat_crown" });
-  assert.equal(old.skin, "skin_deep");
-  assert.equal(old.eyes, DEFAULT_LOOK.eyes);
-  assert.equal(old.faceShape, DEFAULT_LOOK.faceShape);
 });

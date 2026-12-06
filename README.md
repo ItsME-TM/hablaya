@@ -55,7 +55,7 @@ npm install
 
 ### 2. Set up Supabase
 1. Create a free project at https://supabase.com.
-2. Open **SQL Editor** and run these nine files **in order** (paste each file's contents, then click **Run**):
+2. Open **SQL Editor** and run these ten files **in order** (paste each file's contents, then click **Run**):
    | File | What it adds |
    |---|---|
    | `supabase/migrations/0001_init.sql` | Tables for words, attempts, lessons, conversations; security rules; auto-created profiles |
@@ -67,8 +67,9 @@ npm install
    | `supabase/migrations/0007_avatar_more.sql` | Face builder (face shape, eyes, eyebrows, nose, mouth, cheeks, facial hair), more hairstyles and 26 pets incl. the Phoenix. Needs 0006 first. |
    | `supabase/migrations/0008_avatar_effects.sql` | Avatar effects: light rays, sparkles, hearts, snow, fire, thunder, orbiting stars, rainbow, cosmic swirl, gem rain and more. Needs 0007 first. |
    | `supabase/migrations/0009_heroes.sql` | 3D heroes replace pets: refunds every pet bought with gems, removes pets, adds the hero catalog. Needs 0008 first. |
+   | `supabase/migrations/0010_hero_gear.sql` | The 3D hero is the avatar: refunds every paid 2D piece (face, hair, outfit, hat...), removes the 2D slots, adds hand gear, colour themes and hat / cape switches. Needs 0009 first. |
 
-   All nine are safe to run again if you're not sure whether you already did.
+   All ten are safe to run again if you're not sure whether you already did.
 3. **Authentication → URL Configuration**
    - **Site URL:** `http://localhost:3000` (change it to your Vercel URL later)
    - **Redirect URLs:** add `http://localhost:3000/auth/callback` (and later `https://YOUR-APP.vercel.app/auth/callback`)
@@ -183,8 +184,14 @@ The full structure and how everything fits together is in the [developer guide](
 
 ## 3D heroes
 
-The wardrobe's **Hero** tab and the Profile page show a 3D hero (three.js). The model files are not in the repo:
-download the free CC0 packs and copy the `.glb` files into `public/models/heroes/` with the names listed in
-[`public/models/heroes/README.txt`](public/models/heroes/README.txt). Heroes without a file show "Coming soon";
-everyone falls back to the 2D avatar until the files are there.
+The avatar is a 3D hero (three.js) shown in the wardrobe and on Profile. Free CC0 models (KayKit Adventurers 2.0 and
+Skeletons 1.1, Quaternius Ultimate Monsters) live in `public/models/`:
+
+- `heroes/`: the 8 heroes plus the shared animation files (see [`heroes/README.txt`](public/models/heroes/README.txt)).
+- `gear/`: hand-held pieces (swords, shields, staffs, books...) attached to the KayKit hand bones.
+- `portraits/`: a pre-rendered picture of each hero for small avatars in lists (header, leagues, friends).
+
+Customization (src/components/heroDressing.ts): right-hand and left-hand gear, colour themes (a small shader that
+recolours the colourful parts, including an animated rainbow), and hat / cape on or off. Effects, frames and
+backgrounds stay. Gear files and themes are listed in `src/data/heroes.ts`.
 

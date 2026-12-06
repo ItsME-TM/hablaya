@@ -1,6 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
+import type { HeroDress } from "@/components/heroDressing";
 
 /** three.js only downloads on pages that show a hero, and only in the browser. */
 const Hero3D = dynamic(() => import("@/components/Hero3D"), {
@@ -13,10 +14,12 @@ export function HeroStage({
   heroId,
   height = 280,
   cheerKey,
+  dress,
   fallback,
   className,
 }: {
   heroId: string;
+  dress?: HeroDress;
   height?: number;
   cheerKey?: number;
   fallback?: ReactNode;
@@ -24,7 +27,7 @@ export function HeroStage({
 }) {
   return (
     <div style={{ height }} className={`w-full ${className ?? ""}`}>
-      <Hero3D heroId={heroId} height={height} cheerKey={cheerKey} fallback={fallback} />
+      <Hero3D heroId={heroId} height={height} cheerKey={cheerKey} dress={dress} fallback={fallback} />
     </div>
   );
 }

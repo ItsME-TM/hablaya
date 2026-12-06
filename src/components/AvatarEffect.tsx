@@ -205,7 +205,7 @@ function ParticleField({ size, particles }: { size: number; particles: Particles
         const fontSize = Math.max(7, Math.round(size * share * (0.7 + noise(i, 4) * 0.6)));
         const duration = seconds * (0.8 + noise(i, 3) * 0.5);
         const style: CSSProperties & Record<string, string | number> = {
-          left: `${6 + noise(i, 1) * 84}%`,
+          left: `${(6 + noise(i, 1) * 84).toFixed(2)}%`,
           fontSize,
           color,
           animationDuration: `${duration.toFixed(2)}s`,
@@ -216,7 +216,7 @@ function ParticleField({ size, particles }: { size: number; particles: Particles
         };
         if (motion === "rise") style.top = "100%";
         if (motion === "fall") style.top = `-${fontSize * 1.5}px`;
-        if (motion === "twinkle" || motion === "flash") style.top = `${8 + noise(i, 6) * 78}%`;
+        if (motion === "twinkle" || motion === "flash") style.top = `${(8 + noise(i, 6) * 78).toFixed(2)}%`;
         return (
           <span key={i} className={`fx-${motion} absolute block leading-none`} style={style}>
             <Glyph glyph={glyph} color={color} fontSize={fontSize} />
@@ -259,7 +259,7 @@ function Flames({ size }: { size: number }) {
             key={i}
             className="fx-flicker absolute bottom-[-4%] block"
             style={{
-              left: `${(i / (count - 1)) * 88 + 2}%`,
+              left: `${((i / (count - 1)) * 88 + 2).toFixed(2)}%`,
               width,
               height: width * 1.7,
               marginLeft: -width / 2,
