@@ -72,6 +72,16 @@ export default async function LearnPage() {
       <OfflineLessons slugs={offlineSlugs} />
       <h1 className="text-2xl font-bold">Learn</h1>
       <p className="text-sm text-muted">Follow the path. Say every phrase out loud.</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Link href="/learn/map" className="card btn-3d flex min-w-0 items-center gap-2 p-3 text-sm font-semibold">
+          <span className="text-xl" aria-hidden>🗺️</span>
+          <span className="min-w-0">Map of Spanish</span>
+        </Link>
+        <Link href="/method" className="card btn-3d flex min-w-0 items-center gap-2 p-3 text-sm font-semibold">
+          <span className="text-xl" aria-hidden>🧠</span>
+          <span className="min-w-0">My method</span>
+        </Link>
+      </div>
 
       <section className="card mt-4 p-4">
         <div className="flex items-baseline justify-between gap-3">

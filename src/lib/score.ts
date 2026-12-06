@@ -9,7 +9,8 @@ export function normalize(s: string): string {
     .trim();
 }
 
-function levenshtein(a: string, b: string): number {
+/** Edit distance between two strings (shared by scoring and memory hooks). */
+export function levenshtein(a: string, b: string): number {
   const dp = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     let prev = dp[0];

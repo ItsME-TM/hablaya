@@ -51,6 +51,15 @@ function recall(item: DrillItem, pool: DrillItem[]): Exercise {
   return { id: nextId(), kind: "speak", item, intro: false };
 }
 
+/** First-time lessons end by recalling this many phrases from memory. */
+export const CLOSED_BOOK_COUNT = 3;
+
+/** Closed-book recall: say it from the English, or write what you hear. No options, no tiles, no peeking. */
+function closedBook(item: DrillItem): Exercise {
+  if (pick([true, false])) return { id: nextId(), kind: "listen", item };
+  return { id: nextId(), kind: "speak", item, intro: false };
+}
+
 /** How a lesson is practised at each crown level. */
 export type LessonMode = "learn" | "practice" | "challenge";
 export const lessonMode = (crowns: number): LessonMode => (crowns <= 0 ? "learn" : crowns < 3 ? "practice" : "challenge");
@@ -69,7 +78,8 @@ function quiz(item: DrillItem, pool: DrillItem[], allowSpeak: boolean): Exercise
 
 /**
  * Lesson. It gets harder each time the learner comes back (crowns = times completed):
- * - learn (0 crowns): introduce each phrase by speaking it, mix in a quiz after every two phrases;
+ * - learn (0 crowns): introduce each phrase by speaking it, mix in a quiz after every two phrases, then a
+ *   closed-book round: recall CLOSED_BOOK_COUNT phrases from English with nothing shown (retrieval, not rereading);
  * - practice (1–2): no introductions, a random exercise per phrase in shuffled order;
  * - challenge (3+): recall only (speak from memory, listening, many tiles), no multiple choice.
  * Every mode finishes with a match-the-pairs round.
@@ -87,6 +97,7 @@ export function buildLessonExercises(items: DrillItem[], pool: DrillItem[], crow
     out.push({ id: nextId(), kind: "speak", item, intro: true });
     if (i % 2 === 1) out.push(quiz(pick([items[i - 1], item]), all, false));
   });
+  for (const item of shuffle(items).slice(0, CLOSED_BOOK_COUNT)) out.push(closedBook(item));
   if (items.length >= 3) out.push({ id: nextId(), kind: "match", pairs: shuffle(items).slice(0, 5) });
   return out;
 }

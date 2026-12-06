@@ -15,6 +15,7 @@ import { quip, moodFor, type Mood, type Sass } from "@/lib/lola";
 import type { Badge } from "@/lib/badges";
 import type { Exercise } from "@/lib/exercises";
 import { Lola } from "@/components/Lola";
+import { MemoryHooks } from "@/components/MemoryHooks";
 import { Sheet } from "@/components/Sheet";
 import { CountUp } from "@/components/CountUp";
 import { SpeakExercise } from "@/components/exercises/SpeakExercise";
@@ -603,9 +604,13 @@ export function Drill({
               </p>
             )}
             {!result.passed && item && (
-              <p className="mt-1 text-sm text-muted">
-                Correct: <span className="font-semibold text-ink">{item.es}</span>
-              </p>
+              <>
+                <p className="mt-1 text-sm text-muted">
+                  Correct: <span className="font-semibold text-ink">{item.es}</span>
+                </p>
+                {/* A miss is the best moment for a hook: give the word somewhere to attach. */}
+                <MemoryHooks item={item} className="mt-1" />
+              </>
             )}
             {saveState === "queued" && (
               <p className="mt-1 text-xs text-muted">📶 Saved on this device. It&apos;ll sync when you&apos;re back online.</p>

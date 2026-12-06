@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { speak, useSpeechInput } from "@/lib/speech";
 import type { DrillItem } from "@/lib/exercises";
 import { MicFeedback } from "@/components/MicFeedback";
+import { MemoryHooks } from "@/components/MemoryHooks";
 import type { AnswerFn } from "./types";
 
 /** Hear a phrase and say it back. `intro` shows the Spanish; otherwise it's recall from English. */
@@ -39,6 +40,8 @@ export function SpeakExercise({ item, intro, disabled, onAnswer }: { item: Drill
           </button>
         )}
         {item.note && <p className="mt-2 text-sm text-muted">{item.note}</p>}
+        {/* New phrase: hook it to English you already know. */}
+        {intro && <MemoryHooks item={item} className="mx-auto mt-3 w-fit max-w-full text-left" />}
         <div className="mt-5 flex justify-center gap-3">
           <button onClick={() => speak(item.es)} className="btn-3d rounded-full border border-line bg-card px-4 py-2 text-sm font-medium">
             🔊 Listen

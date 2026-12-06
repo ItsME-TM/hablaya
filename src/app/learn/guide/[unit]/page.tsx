@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { GUIDES } from "@/data/guides";
 import { LESSONS, SECTIONS, UNITS } from "@/data/lessons";
 import { SpeakButton } from "@/components/SpeakButton";
+import { MemoryHooks } from "@/components/MemoryHooks";
+import { UnitChecklist } from "@/components/UnitChecklist";
 
 /** Unit guidebook: tips plus the unit's key phrases (the first two of each lesson). Static: no user data. */
 export function generateStaticParams() {
@@ -30,7 +32,15 @@ export default async function GuidePage({ params }: { params: Promise<{ unit: st
         <h1 className="text-2xl font-bold">{u.title}</h1>
       </header>
 
-      <section className="mt-5 grid gap-3 md:grid-cols-3">
+      <p className="mt-4 text-sm text-muted">
+        New here? Start with the{" "}
+        <Link href="/learn/map" className="font-bold text-terra">
+          🗺️ map of Spanish
+        </Link>{" "}
+        to see where this unit fits. Read each tip and ask yourself <b>why</b> it works.
+      </p>
+
+      <section className="mt-3 grid gap-3 md:grid-cols-3">
         {guide.tips.map((t) => (
           <article key={t.title} className="card p-4">
             <h2 className="font-bold">💡 {t.title}</h2>
@@ -50,12 +60,15 @@ export default async function GuidePage({ params }: { params: Promise<{ unit: st
               {l.items.slice(0, 3).map((i) => (
                 <li key={i.es} className="py-2">
                   <SpeakButton es={i.es} en={i.en} />
+                  <MemoryHooks item={i} className="mt-1 pl-9" />
                 </li>
               ))}
             </ul>
           </section>
         ))}
       </div>
+
+      <UnitChecklist unit={n} />
 
       <div className="mt-6 flex justify-between text-sm font-semibold">
         {n > 1 ? <Link href={`/learn/guide/${n - 1}`}>‹ Unit {n - 1}</Link> : <span />}

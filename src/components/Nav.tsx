@@ -14,6 +14,7 @@ const ALL_TABS = [
 const TABS = ALL_TABS.filter((t) => TALK_ENABLED || t.href !== "/talk");
 /** Extra sidebar entries on wider screens (phones reach these from Home). */
 const SIDEBAR_EXTRA = [
+  { href: "/method", label: "My method", icon: "🧠" },
   { href: "/leagues", label: "Leagues", icon: "🏆" },
   { href: "/friends", label: "Friends", icon: "👯" },
   { href: "/shop", label: "Shop", icon: "💎" },

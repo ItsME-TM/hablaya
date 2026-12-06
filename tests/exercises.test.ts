@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  CLOSED_BOOK_COUNT,
   buildLessonExercises,
   buildPlacementExercises,
   buildReviewExercises,
@@ -34,6 +35,17 @@ test("lesson: starts by introducing a phrase, introduces every item, ends with m
     const intros = ex.filter((e) => e.kind === "speak" && e.intro).map((e) => (e.kind === "speak" ? e.item.es : ""));
     assert.deepEqual(intros, items.map((i) => i.es));
     assert.equal(ex[ex.length - 1].kind, "match");
+  }
+});
+
+test("lesson (first time): a closed-book recall round before the match, with nothing to pick from", () => {
+  for (let r = 0; r < RUNS; r++) {
+    const ex = buildLessonExercises(items, pool);
+    const closedBook = ex.slice(-1 - CLOSED_BOOK_COUNT, -1);
+    assert.equal(closedBook.length, CLOSED_BOOK_COUNT);
+    for (const e of closedBook) {
+      assert.ok(e.kind === "listen" || (e.kind === "speak" && !e.intro), e.kind);
+    }
   }
 });
 

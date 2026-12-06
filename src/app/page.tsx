@@ -246,6 +246,13 @@ export default async function Home() {
           </div>
           <span className="text-3xl">🎧</span>
         </Link>
+        <Link href="/method" className="card flex items-center justify-between p-5">
+          <div>
+            <p className="text-lg font-semibold">My learning method</p>
+            <p className="text-sm text-muted">Ask why · explain it · use it · connect it</p>
+          </div>
+          <span className="text-3xl">🧠</span>
+        </Link>
         <Link href="/avatar" className="card flex items-center justify-between p-5">
           <div>
             <p className="text-lg font-semibold">Wardrobe</p>
