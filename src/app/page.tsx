@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 import { getUser } from "@/lib/supabase/server";
 import { loadHome } from "@/lib/homeData";
 import { LESSONS, UNITS } from "@/data/lessons";
-import { BADGES } from "@/lib/badges";
+import { shownBadges } from "@/lib/badges";
+import { TALK_ENABLED } from "@/lib/features";
+import { GAMES } from "@/lib/games";
 import { addDays, lastWeek, levelInfo, streakFrom, todayRef } from "@/lib/progress";
 import { LolaRoast } from "@/components/LolaRoast";
 import { PrefsSync, SnapshotSync } from "@/components/PrefsSync";
@@ -17,12 +19,14 @@ import { boostMinutesLeft, isMonthlyBadge, leagueTier, monthKey, monthXp, monthl
 import { StreakRepair } from "@/components/StreakTools";
 import { MonthlyChallenge } from "@/components/MonthlyChallenge";
 import { LeagueResult } from "@/components/LeagueResult";
+import { Avatar } from "@/components/Avatar";
+import { loadMyLook } from "@/lib/avatarServer";
 
 export default async function Home() {
   const { supabase, user } = await getUser();
   const now = new Date().toISOString();
   // One database call when migration 0005 is in (home_summary); the separate queries before that.
-  const home = await loadHome(supabase);
+  const [home, myLook] = await Promise.all([loadHome(supabase), loadMyLook(supabase)]);
   const { profile, learned, due, progress, weak, gems, streakGoal, engagementReady } = home;
   // New learners set up first (only known once migration 0005 is in: before that onboarded is null).
   if (profile?.onboarded === false) redirect("/welcome");
@@ -76,8 +80,8 @@ export default async function Home() {
               💎 {gems}
             </Link>
           )}
-          <Link href="/profile" aria-label="Your profile" className="rounded-full p-1.5 text-xl">
-            👤
+          <Link href="/profile" aria-label="Your profile" className="rounded-full">
+            <Avatar look={myLook} size={40} label="Your profile" />
           </Link>
         </div>
       </header>
@@ -212,17 +216,19 @@ export default async function Home() {
             <span className="text-3xl">🔁</span>
           </Link>
         )}
-        <Link href="/talk" className="card flex items-center justify-between p-5">
-          <div>
-            <p className="text-lg font-semibold">Talk with Profe Lola</p>
-            <p className="text-sm text-muted">Role-play out loud · +5 XP per reply</p>
-          </div>
-          <span className="text-3xl">💬</span>
-        </Link>
+        {TALK_ENABLED && (
+          <Link href="/talk" className="card flex items-center justify-between p-5">
+            <div>
+              <p className="text-lg font-semibold">Talk with Profe Lola</p>
+              <p className="text-sm text-muted">Role-play out loud · +5 XP per reply</p>
+            </div>
+            <span className="text-3xl">💬</span>
+          </Link>
+        )}
         <Link href="/games" className="card flex items-center justify-between p-5">
           <div>
             <p className="text-lg font-semibold">Play a game</p>
-            <p className="text-sm text-muted">Word Rush, Memory Match & more · +5 XP</p>
+            <p className="text-sm text-muted">{GAMES.length} games: Word Rain, Piñata, Memory Match & more · +5 XP</p>
           </div>
           <span className="text-3xl">🎮</span>
         </Link>
@@ -240,6 +246,13 @@ export default async function Home() {
           </div>
           <span className="text-3xl">🎧</span>
         </Link>
+        <Link href="/avatar" className="card flex items-center justify-between p-5">
+          <div>
+            <p className="text-lg font-semibold">Wardrobe</p>
+            <p className="text-sm text-muted">Spend 💎 on outfits, hats, pets & more</p>
+          </div>
+          <Avatar look={myLook} size={44} label="Your avatar" />
+        </Link>
         <Link href="/friends" className="card flex items-center justify-between p-5">
           <div>
             <p className="text-lg font-semibold">Friends</p>
@@ -251,10 +264,10 @@ export default async function Home() {
 
       <section className="mt-6">
         <h2 className="font-semibold">
-          Badges <span className="text-sm font-normal text-muted">{[...earned].filter((b) => !isMonthlyBadge(b)).length}/{BADGES.length}</span>
+          Badges <span className="text-sm font-normal text-muted">{[...earned].filter((b) => !isMonthlyBadge(b)).length}/{shownBadges(earned).length}</span>
         </h2>
         <ul className="mt-2 grid grid-cols-4 gap-2 md:grid-cols-6 lg:grid-cols-8">
-          {BADGES.map((b) => {
+          {shownBadges(earned).map((b) => {
             const has = earned.has(b.id);
             return (
               <li key={b.id} title={`${b.title}: ${b.desc}`} className={`card flex flex-col items-center p-2 text-center ${has ? "" : "opacity-35 grayscale"}`}>

@@ -3,6 +3,8 @@ import { getUser } from "@/lib/supabase/server";
 import { addDays, todayRef } from "@/lib/progress";
 import { GEMS, LEAGUE_TIERS, leagueDaysLeft, leagueTier, leagueZone, weekStart, type LeagueZone } from "@/lib/rewards";
 import { Lola } from "@/components/Lola";
+import { Avatar } from "@/components/Avatar";
+import { normalizeLook } from "@/lib/avatar";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +19,15 @@ const ZONE_STYLE: Record<LeagueZone, string> = {
 /** Weekly league: the learner's group this week (from league_standings), ranked by XP. */
 export default async function LeaguesPage() {
   const { supabase } = await getUser();
-  const [standings, { data: activity }] = await Promise.all([
+  const [standings, { data: activity }, avatars] = await Promise.all([
     supabase.rpc("league_standings"),
     // The newest local day the browser recorded tells us the learner's "today" (the server only knows UTC).
     supabase.from("daily_activity").select("day").gte("day", addDays(new Date().toISOString().slice(0, 10), -10)),
+    // Avatars by place (migration 0006); without it everyone shows the default look.
+    supabase.rpc("league_avatars"),
   ]);
+  const avatarRows = avatars.error ? [] : ((avatars.data ?? []) as { place: number; look: unknown }[]);
+  const lookByPlace = new Map(avatarRows.map((a) => [a.place, normalizeLook(a.look)]));
   const today = todayRef((activity ?? []).map((r) => r.day as string));
   const thisWeek = weekStart(today);
 
@@ -101,6 +107,7 @@ export default async function LeaguesPage() {
                 style={{ animationDelay: `${Math.min(i, 12) * 0.04}s` }}
               >
                 <span className={`w-7 text-center font-bold tabular-nums ${ZONE_STYLE[zone]}`}>{r.place <= 3 ? ["🥇", "🥈", "🥉"][r.place - 1] : r.place}</span>
+                <Avatar look={lookByPlace.get(r.place)} size={36} label={`${r.name}'s avatar`} />
                 <span className="flex-1 truncate">
                   {r.name}
                   {r.is_me && <span className="ml-1 text-xs text-sky">(you)</span>}

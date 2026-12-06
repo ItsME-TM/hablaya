@@ -2,14 +2,17 @@ import Link from "next/link";
 import { getUser } from "@/lib/supabase/server";
 import { currentHearts } from "@/lib/progress";
 import { ShopClient } from "@/components/ShopClient";
+import { Avatar } from "@/components/Avatar";
+import { loadMyLook } from "@/lib/avatarServer";
 
 export const dynamic = "force-dynamic";
 
 export default async function ShopPage() {
   const { supabase } = await getUser();
-  const [wallet, { data: profile }] = await Promise.all([
+  const [wallet, { data: profile }, myLook] = await Promise.all([
     supabase.from("wallets").select("gems, xp_boost_until").maybeSingle(),
     supabase.from("profiles").select("streak_freezes, hearts, hearts_at").maybeSingle(),
+    loadMyLook(supabase),
   ]);
   const hearts = profile ? currentHearts(profile.hearts, profile.hearts_at).hearts : 0;
 
@@ -19,7 +22,16 @@ export default async function ShopPage() {
         ← Home
       </Link>
       <h1 className="mt-2 text-2xl font-bold">Shop</h1>
-      <p className="text-sm text-muted">Spend your gems on a little help.</p>
+      <p className="text-sm text-muted">Spend your gems on a little help, or on looking good.</p>
+
+      <Link href="/avatar" className="card btn-3d anim-pop mt-4 flex items-center gap-4 overflow-hidden p-4">
+        <Avatar look={myLook} size={64} label="Your avatar" />
+        <span className="flex-1">
+          <span className="block text-lg font-bold">👗 Wardrobe</span>
+          <span className="block text-sm text-muted">Outfits, hats, glasses, frames, backgrounds and pets. Legendary pieces included!</span>
+        </span>
+        <span className="text-2xl text-muted">›</span>
+      </Link>
 
       {wallet.error ? (
         <p className="card mt-4 p-4 text-sm text-muted">

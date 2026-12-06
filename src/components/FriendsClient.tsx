@@ -8,6 +8,8 @@ import { callRewardRpc } from "@/lib/rewardRpc";
 import { celebrateNow } from "@/lib/celebrate";
 import { sfx } from "@/lib/sfx";
 import { CopyCode } from "@/components/CopyCode";
+import { Avatar } from "@/components/Avatar";
+import { normalizeLook, type AvatarLook } from "@/lib/avatar";
 
 type Friend = {
   friend_id: string;
@@ -28,11 +30,20 @@ export function FriendsClient({ code }: { code: string }) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [looks, setLooks] = useState<Map<string, AvatarLook>>(() => new Map());
 
   const load = useCallback(() => {
     createClient()
       .rpc("friend_list", { p_today: localDay() })
       .then(({ data }) => setFriends((data ?? []) as Friend[]));
+    // Friends' avatars (migration 0006); before it everyone shows the default look.
+    createClient()
+      .rpc("friend_avatars")
+      .then(({ data, error }) => {
+        if (error) return;
+        const rows = (data ?? []) as { friend_id: string; look: unknown }[];
+        setLooks(new Map(rows.map((row) => [row.friend_id, normalizeLook(row.look)])));
+      });
   }, []);
   useEffect(load, [load]);
 
@@ -109,9 +120,7 @@ export function FriendsClient({ code }: { code: string }) {
             return (
               <li key={f.friend_id} className="card anim-rise p-4" style={{ animationDelay: `${i * 0.05}s` }}>
                 <div className="flex items-center gap-3">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sky text-lg font-bold text-white">
-                    {f.name.charAt(0).toUpperCase()}
-                  </span>
+                  <Avatar look={looks.get(f.friend_id)} size={44} label={`${f.name}'s avatar`} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">
                       {f.name} {f.practised_today && <span title="Practised today">✅</span>}

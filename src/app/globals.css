@@ -400,3 +400,231 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
   .anim-celebrate-in, .anim-flame, .anim-rays, .anim-glow, .anim-num-roll, .anim-rise, .anim-flip-in, .anim-drop-in, .anim-dot-light { animation: none; }
   .anim-num-out, .anim-burst { display: none; }
 }
+
+/* Games: Word Rain drops and Piñata swing */
+/* A drop falls from above the play area to its floor; how far is set per board with --rain-floor. */
+@keyframes rain-fall {
+  from { transform: translateY(-110%); }
+  to { transform: translateY(var(--rain-floor, 18rem)); }
+}
+/* Only transform animates, so the falling words stay smooth on phones. The fall is the game itself,
+   so it keeps running with reduced motion (it's linear, with no bounce or flashing). */
+.anim-rain { animation-name: rain-fall; animation-timing-function: linear; animation-fill-mode: forwards; will-change: transform; }
+@keyframes pinata-swing {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+@keyframes pinata-hit {
+  0% { transform: rotate(0) scale(1); }
+  30% { transform: rotate(-18deg) scale(0.92); }
+  60% { transform: rotate(14deg) scale(1.04); }
+  100% { transform: rotate(0) scale(1); }
+}
+.anim-pinata { animation: pinata-swing 2.4s ease-in-out infinite; transform-origin: top center; }
+.anim-pinata-hit { animation: pinata-hit 0.45s ease-out; transform-origin: top center; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-pinata, .anim-pinata-hit { animation: none; }
+}
+
+/* Avatar frames that turn slowly (rainbow, flame, galaxy) */
+@keyframes avatar-spin {
+  to { transform: rotate(360deg); }
+}
+.anim-avatar-spin { animation: avatar-spin 6s linear infinite; will-change: transform; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-avatar-spin { animation: none; }
+}
+
+/* No sideways scrolling: anything that pokes past the screen edge (badges, glows, pets) is clipped, not scrollable.
+   `clip` (not `hidden`) so position: sticky keeps working. */
+html, body { overflow-x: clip; }
+
+/* ---------- Avatar: layers that pop in when tried on, breathing, blinking, pets ---------- */
+/* SVG groups animate around their own centre. */
+.avatar-layer-in, .avatar-hat-in, .avatar-blink, .avatar-breathe { transform-box: fill-box; transform-origin: center; }
+@keyframes avatar-layer-in {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes avatar-hat-in {
+  0% { transform: translateY(-60%) rotate(-12deg); opacity: 0; }
+  55% { transform: translateY(6%) rotate(4deg); opacity: 1; }
+  75% { transform: translateY(-3%) rotate(-2deg); }
+  100% { transform: translateY(0) rotate(0); }
+}
+@keyframes avatar-fade-in {
+  from { opacity: 0; transform: scale(1.08); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes avatar-pet-in {
+  0% { transform: translateY(40%) scale(0.3); opacity: 0; }
+  60% { transform: translateY(-12%) scale(1.15); opacity: 1; }
+  100% { transform: translateY(0) scale(1); }
+}
+.avatar-layer-in { animation: avatar-layer-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+.avatar-hat-in { animation: avatar-hat-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2); transform-origin: bottom center; }
+.avatar-bg-in, .avatar-ring-in { animation: avatar-fade-in 0.5s ease-out; }
+.avatar-pet-in { animation: avatar-pet-in 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+
+@keyframes avatar-breathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-0.8%) scaleY(1.01); }
+}
+.avatar-breathe { animation: avatar-breathe 3.2s ease-in-out infinite; transform-origin: bottom center; }
+@keyframes avatar-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.08); }
+}
+.avatar-blink { animation: avatar-blink 4.2s ease-in-out infinite; }
+
+@keyframes pet-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6%); }
+}
+@keyframes pet-hop {
+  0%, 60%, 100% { transform: translateY(0) scale(1, 1); }
+  70% { transform: translateY(0) scale(1.08, 0.9); }
+  80% { transform: translateY(-22%) scale(0.95, 1.06); }
+  90% { transform: translateY(0) scale(1.05, 0.95); }
+}
+@keyframes pet-float {
+  0%, 100% { transform: translate(0, 0) rotate(-3deg); }
+  50% { transform: translate(-4%, -12%) rotate(3deg); }
+}
+@keyframes pet-sway {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(8deg); }
+}
+.pet-bob { animation: pet-bob 2.4s ease-in-out infinite; }
+.pet-hop { animation: pet-hop 2.2s ease-in-out infinite; transform-origin: bottom center; }
+.pet-float { animation: pet-float 3s ease-in-out infinite; }
+.pet-sway { animation: pet-sway 2.8s ease-in-out infinite; transform-origin: bottom center; }
+
+@keyframes phoenix-flame {
+  0%, 100% { transform: scale(1, 1); opacity: 1; }
+  50% { transform: scale(1.12, 0.92); opacity: 0.85; }
+}
+@keyframes phoenix-wing {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-22deg); }
+}
+.phoenix-flame { animation: phoenix-flame 0.5s ease-in-out infinite; transform-box: fill-box; transform-origin: right top; }
+.phoenix-wing { animation: phoenix-wing 0.7s ease-in-out infinite; transform-box: fill-box; transform-origin: bottom center; }
+
+/* ---------- Wardrobe ---------- */
+/* Glowing stage behind the big preview. */
+@keyframes stage-glow {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 0.9; transform: scale(1.05); }
+}
+.stage-glow { animation: stage-glow 3s ease-in-out infinite; }
+/* Sparkles that fly out of the preview when a piece goes on (uses --a angle and --d distance, like .anim-burst). */
+@keyframes sparkle-out {
+  0% { transform: rotate(var(--a)) translateY(0) scale(0.3); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) scale(1); opacity: 0; }
+}
+.sparkle-out { animation: sparkle-out 0.8s ease-out forwards; }
+/* A shine that sweeps across epic and legendary cards. */
+@keyframes card-shine {
+  0%, 70% { transform: translateX(-120%) skewX(-20deg); }
+  100% { transform: translateX(220%) skewX(-20deg); }
+}
+.card-shine { position: relative; overflow: hidden; }
+.card-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+  animation: card-shine 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes legendary-glow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-saffron) 0%, transparent); }
+  50% { box-shadow: 0 0 18px 2px color-mix(in srgb, var(--color-saffron) 55%, transparent); }
+}
+.legendary-glow { animation: legendary-glow 2.4s ease-in-out infinite; }
+@keyframes dice-roll {
+  to { transform: rotate(720deg); }
+}
+.dice-roll { display: inline-block; animation: dice-roll 0.8s cubic-bezier(0.3, 0.7, 0.4, 1); }
+@keyframes gem-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+.gem-bump { animation: gem-bump 0.5s ease-out; }
+@keyframes stamp-in {
+  0% { transform: scale(2.4) rotate(-18deg); opacity: 0; }
+  60% { transform: scale(0.9) rotate(-12deg); opacity: 1; }
+  100% { transform: scale(1) rotate(-12deg); }
+}
+.stamp-in { animation: stamp-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.35s both; }
+@keyframes wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-6deg); }
+  75% { transform: rotate(6deg); }
+}
+.wiggle { animation: wiggle 0.35s ease-in-out 2; }
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-layer-in, .avatar-hat-in, .avatar-bg-in, .avatar-ring-in, .avatar-pet-in, .avatar-breathe, .avatar-blink,
+  .pet-bob, .pet-hop, .pet-float, .pet-sway, .phoenix-flame, .phoenix-wing,
+  .stage-glow, .legendary-glow, .dice-roll, .gem-bump, .stamp-in, .wiggle { animation: none; }
+  .sparkle-out, .card-shine::after { display: none; }
+}
+
+/* ---------- Avatar effects (src/components/AvatarEffect.tsx) ---------- */
+/* --travel: how far a particle moves (px); --sway: how far it drifts sideways on the way. */
+@keyframes fx-rise {
+  0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
+  15% { opacity: 1; }
+  50% { transform: translate(var(--sway), calc(var(--travel) * -0.5)) scale(1); }
+  85% { opacity: 1; }
+  100% { transform: translate(0, calc(var(--travel) * -1)) scale(0.9); opacity: 0; }
+}
+@keyframes fx-fall {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 0; }
+  10% { opacity: 1; }
+  50% { transform: translate(var(--sway), calc(var(--travel) * 0.5)) rotate(180deg); }
+  90% { opacity: 1; }
+  100% { transform: translate(0, var(--travel)) rotate(360deg); opacity: 0; }
+}
+@keyframes fx-twinkle {
+  0%, 100% { transform: scale(0.2) rotate(0deg); opacity: 0; }
+  50% { transform: scale(1.15) rotate(90deg); opacity: 1; }
+}
+@keyframes fx-flash {
+  0%, 80%, 100% { transform: scale(0.6); opacity: 0; }
+  83% { transform: scale(1.2); opacity: 1; }
+  87% { opacity: 0.2; }
+  90% { transform: scale(1); opacity: 1; }
+}
+@keyframes fx-storm-flash {
+  0%, 78%, 100% { opacity: 0; }
+  81% { opacity: 0.9; }
+  85% { opacity: 0.1; }
+  88% { opacity: 0.7; }
+}
+@keyframes fx-flicker {
+  0%, 100% { transform: scale(1, 1) translateY(0); }
+  50% { transform: scale(0.88, 1.18) translateY(-6%); }
+}
+@keyframes fx-orbit {
+  to { transform: rotate(360deg); }
+}
+.fx-rise { animation-name: fx-rise; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+.fx-fall { animation-name: fx-fall; animation-timing-function: linear; animation-iteration-count: infinite; }
+.fx-twinkle { animation-name: fx-twinkle; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+.fx-flash { animation-name: fx-flash; animation-timing-function: linear; animation-iteration-count: infinite; }
+.fx-storm-flash { opacity: 0; animation: fx-storm-flash 3s linear infinite; }
+.fx-flicker { animation-name: fx-flicker; animation-duration: 0.7s; animation-timing-function: ease-in-out; animation-iteration-count: infinite; transform-origin: bottom center; }
+.fx-orbit { animation: fx-orbit 9s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  /* Effects stand still: twinkles and flashes show as plain stars and bolts, moving particles are hidden. */
+  .fx-rise, .fx-fall { display: none; }
+  .fx-twinkle, .fx-flash { animation: none; opacity: 1; }
+  .fx-flicker, .fx-orbit, .fx-storm-flash { animation: none; }
+}

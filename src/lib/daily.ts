@@ -1,5 +1,8 @@
 /** Things that change every day: daily quests and the word of the day. Pure functions, picked by date. */
 
+// Relative import with extension so the unit tests (plain Node) can load this file too.
+import { TALK_ENABLED } from "./features.ts";
+
 export type QuestStats = {
   xp: number;
   minutes: number;
@@ -19,11 +22,15 @@ export const QUESTS: Quest[] = [
   { id: "lesson2", emoji: "📚", title: "Finish 2 lessons", stat: "lessons", target: 2 },
   { id: "game1", emoji: "🎮", title: "Play a game", stat: "games", target: 1 },
   { id: "game2", emoji: "🎮", title: "Play 2 games", stat: "games", target: 2 },
+  { id: "game3", emoji: "🕹️", title: "Play 3 games", stat: "games", target: 3 },
   { id: "story1", emoji: "📖", title: "Read a story", stat: "stories", target: 1 },
   { id: "review1", emoji: "🔁", title: "Do a review", stat: "reviews", target: 1 },
   { id: "talk1", emoji: "💬", title: "Talk with Lola", stat: "talks", target: 1 },
   { id: "min10", emoji: "⏱️", title: "Practise 10 minutes", stat: "minutes", target: 10 },
 ];
+
+/** Quests that can come up: the Talk quest only while Talk is switched on (see features.ts). */
+const ACTIVE_QUESTS = QUESTS.filter((q) => TALK_ENABLED || q.stat !== "talks");
 
 /** A stable number from a day string, so everyone gets the same picks on the same day. */
 function seed(day: string): number {
@@ -45,9 +52,9 @@ function rng(s: number) {
 /** Today's 3 quests: one "earn XP" quest plus two others, each about something different. */
 export function questsFor(day: string): Quest[] {
   const rand = rng(seed(day));
-  const xp = QUESTS.filter((q) => q.stat === "xp");
+  const xp = ACTIVE_QUESTS.filter((q) => q.stat === "xp");
   const picked: Quest[] = [xp[Math.floor(rand() * xp.length)]];
-  const rest = QUESTS.filter((q) => q.stat !== "xp");
+  const rest = ACTIVE_QUESTS.filter((q) => q.stat !== "xp");
   while (picked.length < 3) {
     const q = rest[Math.floor(rand() * rest.length)];
     if (!picked.some((p) => p.stat === q.stat)) picked.push(q);

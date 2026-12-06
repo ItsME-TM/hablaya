@@ -1,5 +1,8 @@
 /** Achievement badges. Definitions only; awarding happens in src/lib/awards.ts on the server. */
 
+// Relative import with extension so the unit tests (plain Node) can load this file too.
+import { TALK_ENABLED } from "./features.ts";
+
 export type Badge = { id: string; emoji: string; title: string; desc: string };
 
 export const BADGES: Badge[] = [
@@ -23,6 +26,14 @@ export const BADGES: Badge[] = [
 ];
 
 export const badgeById = (id: string) => BADGES.find((b) => b.id === id);
+
+/** Badges that belong to a feature that's switched off (see features.ts). */
+const HIDDEN_BADGES = TALK_ENABLED ? [] : ["first_talk"];
+
+/** The badges to show in badge grids: hidden ones only appear if the learner already earned them. */
+export function shownBadges(earned: ReadonlySet<string>): Badge[] {
+  return BADGES.filter((b) => !HIDDEN_BADGES.includes(b.id) || earned.has(b.id));
+}
 
 export type BadgeStats = {
   lessonsDone: number;

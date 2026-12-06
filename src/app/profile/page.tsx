@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { Avatar } from "@/components/Avatar";
+import { loadMyLook } from "@/lib/avatarServer";
 import { getUser } from "@/lib/supabase/server";
-import { BADGES } from "@/lib/badges";
+import { shownBadges } from "@/lib/badges";
 import { levelInfo, longestStreak, streakFrom, todayRef, weeklyXp } from "@/lib/progress";
 import { isMonthlyBadge, leagueTier, monthLabel } from "@/lib/rewards";
 import { WeeklyXpChart } from "@/components/WeeklyXpChart";
@@ -16,7 +18,7 @@ const LEAGUE_HISTORY_WEEKS = 8;
 /** The learner's profile: name, totals, weekly XP, league history, trophies, badges and friend code. */
 export default async function ProfilePage() {
   const { supabase, user } = await getUser();
-  const [profile, activity, learned, lessons, legendary, badges, leagues, friendCode] = await Promise.all([
+  const [profile, activity, learned, lessons, legendary, badges, leagues, friendCode, myLook] = await Promise.all([
     supabase.from("profiles").select("display_name, xp, created_at").maybeSingle(),
     supabase.from("daily_activity").select("day, xp, frozen").order("day"),
     supabase.from("user_words").select("*", { count: "exact", head: true }).gte("times_correct", 1),
@@ -26,6 +28,7 @@ export default async function ProfilePage() {
     supabase.from("user_badges").select("badge, earned_at"),
     supabase.from("league_members").select("week_start, tier, xp").order("week_start", { ascending: false }).limit(LEAGUE_HISTORY_WEEKS),
     supabase.rpc("my_friend_code"),
+    loadMyLook(supabase),
   ]);
 
   const rows = (activity.data ?? []) as { day: string; xp: number; frozen: boolean }[];
@@ -69,9 +72,10 @@ export default async function ProfilePage() {
       </div>
 
       <section className="anim-pop mt-3 flex items-center gap-4">
-        <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-lavender text-3xl font-bold text-white">
-          {name.charAt(0).toUpperCase()}
-        </span>
+        <Link href="/avatar" aria-label="Change your avatar" className="relative shrink-0">
+          <Avatar look={myLook} size={80} label={`${name}'s avatar`} effect />
+          <span className="absolute -bottom-1 -left-1 rounded-full bg-terra px-1.5 py-0.5 text-[10px] font-bold text-white">✏️ Edit</span>
+        </Link>
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-bold">{name}</h1>
           <p className="text-sm text-muted">
@@ -144,10 +148,10 @@ export default async function ProfilePage() {
 
       <section className="mt-6">
         <h2 className="font-semibold">
-          Badges <span className="text-sm font-normal text-muted">{earned.size - trophies.length}/{BADGES.length}</span>
+          Badges <span className="text-sm font-normal text-muted">{earned.size - trophies.length}/{shownBadges(earned).length}</span>
         </h2>
         <ul className="mt-2 grid grid-cols-4 gap-2 md:grid-cols-6 lg:grid-cols-8">
-          {BADGES.map((b) => {
+          {shownBadges(earned).map((b) => {
             const has = earned.has(b.id);
             return (
               <li key={b.id} title={`${b.title}: ${b.desc}`} className={`card flex flex-col items-center p-2 text-center ${has ? "" : "opacity-35 grayscale"}`}>

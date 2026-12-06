@@ -7,7 +7,19 @@ import { PASS_SCORE } from "./score.ts";
 
 /** A game phrase. `w` = how often it should come up (1 = normal; see phraseWeight). */
 export type GameItem = { es: string; en: string; w?: number };
-export type GameId = "rush" | "listen" | "memory" | "scramble" | "truefalse" | "speak";
+export type GameId =
+  | "rush"
+  | "listen"
+  | "memory"
+  | "scramble"
+  | "truefalse"
+  | "speak"
+  | "rain"
+  | "pinata"
+  | "gap"
+  | "builder"
+  | "pairs"
+  | "dictation";
 export type GameInfo = {
   id: GameId;
   emoji: string;
@@ -91,7 +103,76 @@ export const GAMES: GameInfo[] = [
     howTo: "Read the English, then say it in Spanish. Can't use the mic? Type it instead. Skip anything you don't know.",
     keys: "Enter to send · Esc to skip",
   },
+  {
+    id: "rain",
+    emoji: "🌧️",
+    title: "Word Rain",
+    blurb: "Spanish words fall from the sky. Catch the right one before it lands!",
+    skill: "Reflexes",
+    color: "var(--color-sky)",
+    seconds: null,
+    howTo: "An English meaning shows at the top. Tap the falling Spanish that matches it before it hits the ground. Each wave falls faster. 3 lives.",
+    keys: "1–3 to catch",
+  },
+  {
+    id: "pinata",
+    emoji: "🪅",
+    title: "Piñata",
+    blurb: "Guess the Spanish word letter by letter before the piñata breaks.",
+    skill: "Spelling",
+    color: "var(--color-lavender)",
+    seconds: null,
+    howTo: "You get the English. Guess the letters of the Spanish. Every wrong letter cracks the piñata; 6 cracks and it breaks. Accents are filled in for you. 5 words per game.",
+    keys: "Type letters",
+  },
+  {
+    id: "gap",
+    emoji: "🧩",
+    title: "Fill the Gap",
+    blurb: "One word is missing. Pick the piece that completes the phrase.",
+    skill: "Grammar",
+    color: "var(--color-saffron)",
+    seconds: 60,
+    howTo: "A Spanish phrase appears with one word missing, plus its English. Tap the word that fills the gap. A miss costs 3 seconds.",
+    keys: "1–4 to answer",
+  },
+  {
+    id: "builder",
+    emoji: "🧱",
+    title: "Sentence Builder",
+    blurb: "Put the shuffled words in the right order. Watch out for the extra word!",
+    skill: "Word order",
+    color: "var(--color-terra)",
+    seconds: null,
+    howTo: "Read the English, then tap the Spanish words in the right order. One word doesn't belong. Tap a placed word to take it back. 8 phrases per game.",
+    keys: "Backspace to undo",
+  },
+  {
+    id: "pairs",
+    emoji: "🔗",
+    title: "Pair Pop",
+    blurb: "Match Spanish to English as fast as you can. Clear the board for a bonus.",
+    skill: "Speed",
+    color: "var(--color-olive)",
+    seconds: 60,
+    howTo: "Tap a Spanish phrase, then its English (or the other way round). Matches pop. Clear all 5 for +20 and a fresh board. A wrong pair costs 2 seconds.",
+    keys: "Click to match",
+  },
+  {
+    id: "dictation",
+    emoji: "✍️",
+    title: "Dictation",
+    blurb: "Lola says it, you write it. Ear and spelling in one.",
+    skill: "Listening",
+    color: "var(--color-sky)",
+    seconds: null,
+    howTo: "Listen to the phrase and type exactly what you hear. Accents and punctuation don't count. Peek at the English for half points. 8 phrases per game.",
+    keys: "Enter to check · Space in empty box to replay",
+  },
 ];
+
+/** The games' skill tags, in the order they first appear (for the hub's filter). */
+export const GAME_SKILLS: string[] = [...new Set(GAMES.map((g) => g.skill))];
 
 export const gameById = (id: string) => GAMES.find((g) => g.id === id) ?? null;
 
@@ -224,9 +305,20 @@ export function lessonPhraseCount(doneSlugs: Iterable<string>): number {
 export type GameAnswer = { es: string; ok: boolean; helped?: boolean };
 
 /** Games where the learner produces the Spanish (recall); the others only ask them to recognise it. */
-const RECALL_GAMES: readonly GameId[] = ["scramble", "speak"];
-/** Games whose answers update word memory (Memory Match pairs can be found by elimination). */
-export const MEMORY_GAMES: readonly GameId[] = ["rush", "listen", "truefalse", "scramble", "speak"];
+const RECALL_GAMES: readonly GameId[] = ["scramble", "speak", "pinata"];
+/** Games whose answers update word memory (Memory Match and Pair Pop pairs can be found by elimination). */
+export const MEMORY_GAMES: readonly GameId[] = [
+  "rush",
+  "listen",
+  "truefalse",
+  "scramble",
+  "speak",
+  "rain",
+  "pinata",
+  "gap",
+  "builder",
+  "dictation",
+];
 /** Score saved for a phrase missed in a game: below a pass, so it comes back in Review soon. */
 export const GAME_MISS_SCORE = 40;
 /** At most this many phrases from one game update word memory. */
@@ -323,4 +415,162 @@ export function memoryDeck(pool: GameItem[], pairs = 6, recent: ReadonlySet<stri
 export function memoryBonus(pairs: number, moves: number, seconds: number): number {
   const wasted = Math.max(0, moves - pairs);
   return Math.max(0, 100 - wasted * 8 - Math.round(seconds / 2));
+}
+
+/* ---------- Game of the day ---------- */
+
+/** A stable number from a day string (FNV-1a), so everyone gets the same game on the same day. */
+function daySeed(day: string): number {
+  let hash = 2166136261;
+  for (const ch of day) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
+  return hash >>> 0;
+}
+
+/** Today's featured game on the hub: the same all day, a different one most days. */
+export function gameOfTheDay(day: string): GameInfo {
+  return GAMES[daySeed(`game:${day}`) % GAMES.length];
+}
+
+/* ---------- Word Rain ---------- */
+
+/** Spanish options falling in each wave. */
+export const RAIN_OPTIONS = 3;
+/** Fall time of the first wave, the fastest wave, and how much quicker each wave gets (ms). */
+const RAIN_START_MS = 6500;
+const RAIN_FASTEST_MS = 2800;
+const RAIN_STEP_MS = 300;
+
+/** How long a wave takes to reach the ground: a little faster every wave, never faster than RAIN_FASTEST_MS. */
+export function rainFallMs(wave: number): number {
+  return Math.max(RAIN_FASTEST_MS, RAIN_START_MS - wave * RAIN_STEP_MS);
+}
+
+/** One Word Rain wave: the phrase to catch plus other Spanish phrases falling beside it. */
+export function rainRound(pool: GameItem[], avoid?: GameItem, chosen?: GameItem) {
+  const { item, options } = choiceRound(pool, "es", avoid, chosen);
+  const others = options.filter((o) => o !== item.es).slice(0, RAIN_OPTIONS - 1);
+  return { item, options: shuffle([item.es, ...others]) };
+}
+
+/* ---------- Piñata ---------- */
+
+/** Wrong letters before the piñata breaks. */
+export const PINATA_MAX_MISSES = 6;
+/** The letters on the Piñata keyboard (accents are filled in from the plain letter). */
+export const PINATA_KEYS = "abcdefghijklmnñopqrstuvwxyz".split("");
+
+/** The plain keyboard letter for a character: "á" → "a", "ü" → "u", but "ñ" stays "ñ". */
+export function letterKey(ch: string): string {
+  const lower = ch.toLowerCase();
+  if (lower === "ñ") return "ñ";
+  return lower.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+/** Phrases that make a good Piñata word: 1–2 words, 3–12 letters, weighted, recently played last. */
+export function pinataWords(pool: GameItem[], n: number, recent: ReadonlySet<string> = new Set()): GameItem[] {
+  const fits = pool.filter((p) => {
+    const target = scrambleTarget(p.es);
+    const letters = target.replace(/ /g, "").length;
+    return letters >= 3 && letters <= 12 && target.split(" ").length <= 2;
+  });
+  return weightedShuffle(fits.length >= n ? fits : pool, recent).slice(0, n);
+}
+
+/** The word as the learner sees it: guessed letters shown (with their accents), the rest as "_", spaces kept. */
+export function pinataMask(target: string, guessed: ReadonlySet<string>): string[] {
+  return target.split("").map((ch) => (ch === " " || guessed.has(letterKey(ch)) ? ch : "_"));
+}
+
+/** True when every letter of the target has been guessed. */
+export function pinataSolved(target: string, guessed: ReadonlySet<string>): boolean {
+  return !pinataMask(target, guessed).includes("_");
+}
+
+/* ---------- Fill the Gap ---------- */
+
+/** A word of a phrase split into its leading punctuation ("¿"), the word itself, and trailing punctuation ("?"). */
+type Token = { lead: string; word: string; trail: string };
+
+function tokenize(es: string): Token[] {
+  return es
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((raw) => {
+      const match = raw.match(/^([¿¡"(]*)(.*?)([?!.,;:")]*)$/);
+      return { lead: match?.[1] ?? "", word: match?.[2] ?? raw, trail: match?.[3] ?? "" };
+    });
+}
+
+/** Phrases with at least 2 words: one can be blanked and the rest still gives a clue. */
+export const hasGap = (item: GameItem) => tokenize(item.es).filter((t) => t.word.length >= 2).length >= 2;
+
+/**
+ * One Fill the Gap round: `chosen` with one word (2+ letters) replaced by a gap, and 4 lowercase word options.
+ * `before` / `after` are the text around the gap. Wrong options are words from other phrases.
+ */
+export function gapRound(pool: GameItem[], chosen: GameItem) {
+  const tokens = tokenize(chosen.es);
+  const candidates = tokens.map((t, i) => ({ t, i })).filter(({ t }) => t.word.length >= 2);
+  const { t: gap, i: gapIndex } = pick(candidates.length ? candidates : tokens.map((t, i) => ({ t, i })));
+  const answer = gap.word.toLowerCase();
+
+  const ownWords = new Set(tokens.map((t) => t.word.toLowerCase()));
+  const otherWords = new Set(
+    pool
+      .filter((p) => p.es !== chosen.es)
+      .flatMap((p) => tokenize(p.es).map((t) => t.word.toLowerCase()))
+      .filter((w) => w.length >= 2 && !ownWords.has(w)),
+  );
+  const wrong = shuffle([...otherWords]).slice(0, 3);
+
+  const show = (list: Token[]) => list.map((t) => t.lead + t.word + t.trail).join(" ");
+  return {
+    item: chosen,
+    before: show(tokens.slice(0, gapIndex)) + (gapIndex > 0 ? " " : "") + gap.lead,
+    after: gap.trail + (gapIndex < tokens.length - 1 ? " " : "") + show(tokens.slice(gapIndex + 1)),
+    answer,
+    options: shuffle([answer, ...wrong]),
+  };
+}
+
+/* ---------- Sentence Builder ---------- */
+
+/** Phrases with 3–7 words, weighted, recently played last (topped up with 2-word ones if there are too few). */
+export function builderPhrases(pool: GameItem[], n: number, recent: ReadonlySet<string> = new Set()): GameItem[] {
+  const wordCount = (p: GameItem) => scrambleTarget(p.es).split(" ").length;
+  const long = pool.filter((p) => wordCount(p) >= 3 && wordCount(p) <= 7);
+  const fits = long.length >= n ? long : pool.filter((p) => wordCount(p) >= 2 && wordCount(p) <= 7);
+  return weightedShuffle(fits.length ? fits : pool, recent).slice(0, n);
+}
+
+/** The shuffled word tiles for a target (see scrambleTarget), plus one extra word from another phrase. */
+export function builderTiles(target: string, pool: GameItem[]): string[] {
+  const words = target.split(" ");
+  const own = new Set(words);
+  const extras = pool.flatMap((p) => scrambleTarget(p.es).split(" ")).filter((w) => w.length >= 2 && !own.has(w));
+  const tiles = extras.length ? [...words, pick(extras)] : words;
+  for (let i = 0; i < 10; i++) {
+    const shuffled = shuffle(tiles);
+    if (shuffled.slice(0, words.length).join(" ") !== target) return shuffled;
+  }
+  return [...tiles].reverse();
+}
+
+/* ---------- Pair Pop ---------- */
+
+/** Pairs on one Pair Pop board. */
+export const PAIR_BOARD_SIZE = 5;
+
+/**
+ * A Pair Pop board: up to `n` phrases (weighted, recently played last) with no repeated Spanish or English,
+ * so every match is unambiguous. `left` is the Spanish column order, `right` the English column order.
+ */
+export function pairBoard(pool: GameItem[], n = PAIR_BOARD_SIZE, recent: ReadonlySet<string> = new Set()) {
+  const chosen: GameItem[] = [];
+  for (const item of weightedShuffle(pool, recent)) {
+    if (chosen.length >= n) break;
+    if (chosen.some((c) => c.en === item.en || c.es === item.es)) continue;
+    chosen.push(item);
+  }
+  return { left: shuffle(chosen), right: shuffle(chosen) };
 }

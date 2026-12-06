@@ -118,7 +118,7 @@ export function HeartsSheet({
           </li>
           <li className="flex gap-3">
             <span>🎮</span>
-            <span>Review, Talk, Stories and Games never cost hearts.</span>
+            <span>Review, Stories and Games never cost hearts.</span>
           </li>
         </ul>
 
@@ -144,8 +144,8 @@ export function HeartsSheet({
                 🔁 Review for a heart
               </Link>
             ) : (
-              <Link href="/talk" className="btn-3d rounded-full bg-terra px-4 py-2.5 text-center font-semibold text-white">
-                💬 Talk meanwhile
+              <Link href="/stories" className="btn-3d rounded-full bg-terra px-4 py-2.5 text-center font-semibold text-white">
+                📖 Read a story
               </Link>
             )}
             <Link href="/games" className="btn-3d rounded-full border border-line bg-card px-4 py-2.5 text-center font-semibold">

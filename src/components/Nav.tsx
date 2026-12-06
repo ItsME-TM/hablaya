@@ -1,19 +1,23 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { TALK_ENABLED } from "@/lib/features";
 
-const TABS = [
+const ALL_TABS = [
   { href: "/", label: "Home", icon: "🏠" },
   { href: "/learn", label: "Learn", icon: "📚" },
   { href: "/review", label: "Review", icon: "🔁" },
   { href: "/talk", label: "Talk", icon: "💬" },
   { href: "/games", label: "Games", icon: "🎮" },
 ];
+/** Talk is hidden while it's switched off (see features.ts); its page still exists. */
+const TABS = ALL_TABS.filter((t) => TALK_ENABLED || t.href !== "/talk");
 /** Extra sidebar entries on wider screens (phones reach these from Home). */
 const SIDEBAR_EXTRA = [
   { href: "/leagues", label: "Leagues", icon: "🏆" },
   { href: "/friends", label: "Friends", icon: "👯" },
   { href: "/shop", label: "Shop", icon: "💎" },
+  { href: "/avatar", label: "Wardrobe", icon: "👗" },
   { href: "/profile", label: "Profile", icon: "👤" },
 ];
 

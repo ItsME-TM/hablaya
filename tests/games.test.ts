@@ -23,14 +23,28 @@ import {
   scrambleTarget,
   scrambleWords,
   trueFalseRound,
+  GAME_SKILLS,
+  PINATA_KEYS,
+  builderPhrases,
+  builderTiles,
+  gameOfTheDay,
+  gapRound,
+  hasGap,
+  letterKey,
+  pairBoard,
+  pinataMask,
+  pinataSolved,
+  pinataWords,
+  rainFallMs,
+  rainRound,
 } from "../src/lib/games.ts";
 
 const RUNS = 50;
 const pool = gamePool([]).items;
 
-test("six games with unique ids", () => {
-  assert.equal(GAMES.length, 6);
-  assert.equal(new Set(GAMES.map((g) => g.id)).size, 6);
+test("twelve games with unique ids", () => {
+  assert.equal(GAMES.length, 12);
+  assert.equal(new Set(GAMES.map((g) => g.id)).size, 12);
   assert.equal(gameById("rush")?.title, "Word Rush");
   assert.equal(gameById("nope"), null);
 });
@@ -197,5 +211,71 @@ test("lessonPhraseCount matches gamePool's fromLessons without word stats", () =
   for (const count of [0, 1, 3, 12]) {
     const slugs = LESSONS.slice(0, count).map((l) => l.slug);
     assert.equal(lessonPhraseCount(slugs), gamePool(slugs, []).fromLessons);
+  }
+});
+
+test("game of the day: a real game, the same all day, and it changes over a month", () => {
+  assert.equal(gameOfTheDay("2026-12-06"), gameOfTheDay("2026-12-06"));
+  const picks = new Set(Array.from({ length: 30 }, (_, i) => gameOfTheDay(`2026-12-${String(i + 1).padStart(2, "0")}`).id));
+  assert.ok(picks.size >= 5, "should vary from day to day");
+  assert.ok(GAME_SKILLS.length >= 5 && GAME_SKILLS.every((s) => GAMES.some((g) => g.skill === s)));
+});
+
+test("word rain: speeds up each wave down to a floor; the answer is always one of 3 options", () => {
+  assert.ok(rainFallMs(1) < rainFallMs(0));
+  assert.equal(rainFallMs(1000), rainFallMs(2000));
+  for (let r = 0; r < RUNS; r++) {
+    const round = rainRound(pool);
+    assert.equal(round.options.length, 3);
+    assert.ok(round.options.includes(round.item.es));
+    assert.equal(new Set(round.options).size, 3);
+  }
+});
+
+test("piñata: accents fold to the plain key, ñ stays its own key, mask and solved", () => {
+  assert.equal(letterKey("á"), "a");
+  assert.equal(letterKey("Ü"), "u");
+  assert.equal(letterKey("ñ"), "ñ");
+  assert.ok(PINATA_KEYS.includes("ñ"));
+  assert.deepEqual(pinataMask("año", new Set(["a"])), ["a", "_", "_"]);
+  assert.deepEqual(pinataMask("mi café", new Set(["e"])), ["_", "_", " ", "_", "_", "_", "é"]);
+  assert.equal(pinataSolved("sí", new Set(["s", "i"])), true);
+  assert.equal(pinataSolved("sí", new Set(["s"])), false);
+  for (const w of pinataWords(pool, 5)) {
+    assert.ok(scrambleTarget(w.es).replace(/ /g, "").length <= 12);
+  }
+});
+
+test("fill the gap: the gap text plus the answer rebuilds the phrase; the answer is an option", () => {
+  const phrases = pool.filter(hasGap);
+  assert.ok(phrases.length > 0);
+  for (const item of phrases.slice(0, RUNS)) {
+    const round = gapRound(pool, item);
+    assert.ok(round.options.includes(round.answer));
+    assert.equal(new Set(round.options).size, round.options.length);
+    assert.equal((round.before + round.answer + round.after).toLowerCase(), item.es.toLowerCase());
+  }
+});
+
+test("sentence builder: tiles hold every word plus one extra, never already in order", () => {
+  const phrases = builderPhrases(pool, 8);
+  assert.equal(phrases.length, 8);
+  for (const p of phrases) {
+    const target = scrambleTarget(p.es);
+    const tiles = builderTiles(target, pool);
+    const words = target.split(" ");
+    assert.equal(tiles.length, words.length + 1);
+    for (const w of words) assert.ok(tiles.includes(w));
+    assert.notEqual(tiles.slice(0, words.length).join(" "), target);
+  }
+});
+
+test("pair pop: 5 phrases, no repeated Spanish or English, both columns hold the same phrases", () => {
+  for (let r = 0; r < RUNS; r++) {
+    const { left, right } = pairBoard(pool);
+    assert.equal(left.length, 5);
+    assert.equal(new Set(left.map((i) => i.en)).size, 5);
+    assert.equal(new Set(left.map((i) => i.es)).size, 5);
+    assert.deepEqual([...left].map((i) => i.es).sort(), [...right].map((i) => i.es).sort());
   }
 });

@@ -4,6 +4,7 @@ import { STORIES } from "../src/data/stories.ts";
 import { GUIDES } from "../src/data/guides.ts";
 import { UNITS } from "../src/data/lessons.ts";
 import { QUESTS, questProgress, questsFor, wordOfTheDay } from "../src/lib/daily.ts";
+import { TALK_ENABLED } from "../src/lib/features.ts";
 import { BADGES } from "../src/lib/badges.ts";
 
 test("stories: 15, unique ids, every level 1-6 covered, sorted easiest first", () => {
@@ -46,6 +47,14 @@ test("daily quests: 3 per day, one XP quest, no two about the same thing, same a
   }
   const days = new Set(Array.from({ length: 20 }, (_, i) => questsFor(`2026-12-${String(i + 1).padStart(2, "0")}`).map((x) => x.id).join()));
   assert.ok(days.size > 5, "quests should vary from day to day");
+});
+
+test("daily quests: no Talk quest while Talk is switched off", () => {
+  if (TALK_ENABLED) return;
+  for (let d = 1; d <= 60; d++) {
+    const day = `2026-${d <= 31 ? "10" : "11"}-${String(((d - 1) % 31) + 1).padStart(2, "0")}`;
+    assert.ok(questsFor(day).every((q) => q.stat !== "talks"));
+  }
 });
 
 test("quest progress is capped at the target", () => {
