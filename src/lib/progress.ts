@@ -235,3 +235,11 @@ export function currentHearts(hearts: number, heartsAt: string | Date, now = Dat
   return { hearts: h, heartsAt: new Date(base).toISOString(), nextAt: base + REGEN_MS };
 }
 // Changing hearts happens in the database (change_hearts() in 0003_atomic.sql), using the same refill rule.
+
+/** Counts above this show as "99+" in small chips (the exact number is in the shop, wardrobe and sheets' labels). */
+export const COUNT_CAP = 99;
+
+/** A count for a small chip: 0–99 as is, anything bigger as "99+". */
+export function countLabel(count: number): string {
+  return count > COUNT_CAP ? `${COUNT_CAP}+` : String(count);
+}

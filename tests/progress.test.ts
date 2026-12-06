@@ -166,3 +166,11 @@ test("mergeSnapshot never moves backwards on the same day", () => {
   const tomorrow = { today: "2026-11-18", streak: 4, todayActive: false, xp: 200, todayXp: 0, goal: 30 };
   assert.deepEqual(mergeSnapshot(now, tomorrow), tomorrow);
 });
+
+test("countLabel: small chips cap at 99+", async () => {
+  const { countLabel } = await import("../src/lib/progress.ts");
+  assert.equal(countLabel(0), "0");
+  assert.equal(countLabel(99), "99");
+  assert.equal(countLabel(100), "99+");
+  assert.equal(countLabel(9999999), "99+");
+});

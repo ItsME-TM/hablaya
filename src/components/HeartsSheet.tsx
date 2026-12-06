@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { HEART_REGEN_MIN, MAX_HEARTS, currentHearts } from "@/lib/progress";
+import { HEART_REGEN_MIN, MAX_HEARTS, countLabel, currentHearts } from "@/lib/progress";
 import { Sheet } from "@/components/Sheet";
 import { shopItem } from "@/lib/rewards";
 import { buyItem } from "@/lib/buy";
@@ -70,9 +70,10 @@ export function HeartsSheet({
           setOpen(true);
         }}
         aria-label={`${hearts} hearts. Open hearts`}
-        className="rounded-full bg-terra/10 px-3 py-1.5 text-sm font-bold text-terra"
+        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold leading-none sm:text-sm bg-terra/10 text-terra"
       >
-        ❤️ {hearts}
+        <span aria-hidden>❤️</span>
+        {countLabel(hearts)}
       </button>
 
       <Sheet open={open} onClose={() => setOpen(false)} title="Hearts">

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { STREAK_MILESTONES, addMonths, longestStreak, monthGrid } from "@/lib/progress";
+import { STREAK_MILESTONES, addMonths, countLabel, longestStreak, monthGrid } from "@/lib/progress";
 import { BADGES } from "@/lib/badges";
 import { haptic } from "@/lib/haptics";
 import { Sheet } from "@/components/Sheet";
@@ -105,9 +105,10 @@ export function StreakSheet({
       <button
         onClick={show}
         aria-label={`${streak}-day streak. Open streak calendar`}
-        className="rounded-full bg-saffron/20 px-3 py-1.5 text-sm font-bold"
+        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold leading-none sm:text-sm bg-saffron/20"
       >
-        🔥 {streak}
+        <span aria-hidden>🔥</span>
+        {countLabel(streak)}
       </button>
 
       <Sheet open={open} onClose={() => setOpen(false)} title="Streak">
@@ -132,7 +133,7 @@ export function StreakSheet({
             <p className="text-xs text-muted">days practised</p>
           </li>
           <li className="rounded-2xl bg-line/60 p-2.5">
-            <p className="text-lg font-bold">❄️ {freezes}</p>
+            <p className="text-lg font-bold">❄️ {countLabel(freezes)}</p>
             <p className="text-xs text-muted">freeze{freezes === 1 ? "" : "s"}</p>
           </li>
         </ul>

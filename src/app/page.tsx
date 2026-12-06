@@ -6,7 +6,7 @@ import { LESSONS, UNITS } from "@/data/lessons";
 import { shownBadges } from "@/lib/badges";
 import { TALK_ENABLED } from "@/lib/features";
 import { GAMES } from "@/lib/games";
-import { addDays, lastWeek, levelInfo, streakFrom, todayRef } from "@/lib/progress";
+import { addDays, countLabel, lastWeek, levelInfo, streakFrom, todayRef } from "@/lib/progress";
 import { LolaRoast } from "@/components/LolaRoast";
 import { PrefsSync, SnapshotSync } from "@/components/PrefsSync";
 import { CountUp } from "@/components/CountUp";
@@ -58,12 +58,12 @@ export default async function Home() {
       {profile && <PrefsSync lang={profile.spanish_variety} rate={profile.voice_rate} />}
       <SnapshotSync days={rows} xp={profile?.xp ?? undefined} goal={goal} />
 
-      <header className="flex items-center justify-between">
-        <div>
-          <p className="text-sm text-muted">¡Hola! · Level {lvl.level}</p>
-          <h1 className="text-2xl font-bold">Vamos a hablar</h1>
+      <header className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm text-muted">¡Hola! · Level {lvl.level}</p>
+          <h1 className="text-xl font-bold leading-tight sm:text-2xl">Vamos a hablar</h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <StreakSheet
             streak={streak}
             todayActive={todayXp > 0}
@@ -76,12 +76,13 @@ export default async function Home() {
           />
           <HeartsSheet hearts={profile?.hearts ?? 5} heartsAt={profile?.hearts_at ?? now} due={due} gems={gems} />
           {gems !== null && (
-            <Link href="/shop" aria-label={`${gems} gems. Open the shop`} className="rounded-full bg-lavender/15 px-3 py-1.5 text-sm font-bold text-lavender">
-              💎 {gems}
+            <Link href="/shop" aria-label={`${gems} gems. Open the shop`} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold leading-none sm:text-sm bg-lavender/15 text-lavender">
+              <span aria-hidden>💎</span>
+              {countLabel(gems)}
             </Link>
           )}
           <Link href="/profile" aria-label="Your profile" className="rounded-full">
-            <Avatar look={myLook} size={40} label="Your profile" />
+            <Avatar look={myLook} size={34} label="Your profile" />
           </Link>
         </div>
       </header>
@@ -137,7 +138,7 @@ export default async function Home() {
           <p className="font-semibold">
             {streak > 0 ? `${streak}-day streak` : "Start a streak today"}
           </p>
-          <p className="text-xs text-muted">❄️ {profile?.streak_freezes ?? 0} freeze{profile?.streak_freezes === 1 ? "" : "s"}</p>
+          <p className="text-xs text-muted">❄️ {countLabel(profile?.streak_freezes ?? 0)} freeze{profile?.streak_freezes === 1 ? "" : "s"}</p>
         </div>
         <ul className="mt-3 flex justify-between">
           {week.map((d) => (
