@@ -23,7 +23,16 @@ export type HeroModel = {
 };
 
 /** Emissive look: `color` (times the model's own texture when `fromTexture`) at `strength`, pulsing by `pulse`. */
-export type HeroGlow = { color: string; strength: number; fromTexture?: boolean; pulse?: number; roughness?: number; metalness?: number };
+export type HeroGlow = {
+  color: string;
+  strength: number;
+  fromTexture?: boolean;
+  pulse?: number;
+  roughness?: number;
+  metalness?: number;
+  /** Only materials whose name matches this pattern (case-insensitive) glow; default all. */
+  materials?: string;
+};
 
 /** Folder the models are served from. */
 export const HERO_FOLDER = "/models/heroes";
@@ -138,9 +147,9 @@ export const HERO_MODELS: HeroModel[] = [
     file: `${HERO_FOLDER}/unicorn.glb`,
     emoji: "🦄",
     blurb: "Crystal-maned legend of pure pronunciation.",
-    source: "Grab3D CC0 · low-poly-unicorn.glb",
+    source: "Quaternius Ultimate Animated Animals (CC0) · Horse_White, restyled by scripts/build-quaternius-animal.py",
     colors: ["#f1e8ff", "#8a72d6"],
-    glow: { color: "#c9b8ff", strength: 0.22, pulse: 0.3, roughness: 0.3, metalness: 0.25 },
+    glow: { color: "#fff1c2", strength: 0.5, pulse: 0.45, materials: "horn|mane" },
     creature: true,
   },
   {
@@ -148,9 +157,9 @@ export const HERO_MODELS: HeroModel[] = [
     file: `${HERO_FOLDER}/spirit-stag.glb`,
     emoji: "🦌",
     blurb: "Forest guardian with blooming antlers.",
-    source: "Grab3D CC0 · spirit-stag",
+    source: "Quaternius Ultimate Animated Animals (CC0) · Stag, restyled by scripts/build-quaternius-animal.py",
     colors: ["#f5d0a9", "#6e8b3d"],
-    glow: { color: "#9cff9c", strength: 0.05, pulse: 0.6 },
+    glow: { color: "#3dff8a", strength: 0.6, pulse: 0.6, materials: "antler|blossom" },
     creature: true,
   },
   {

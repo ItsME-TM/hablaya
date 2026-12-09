@@ -232,32 +232,32 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     ],
   },
   hero_unicorn: {
-    caption: "Rears up and casts rainbow magic!",
+    caption: "Leaps, gallops a circle and casts rainbow magic!",
     seconds: 4.2,
     anchors: { horn: [0, 0.97, 0.34] },
     clips: [
-      { clip: /^Rear$/, from: 0.3, to: 1.4 },
-      { clip: /^Prance$/, from: 1.55, to: 2.6, loop: true },
+      { clip: /^Leap$/, from: 0.2, to: 1.4 },
+      { clip: /^Gallop$/, from: 1.4, to: 2.6, loop: true },
+      { clip: /^Idle_Look$/, from: 2.6, to: 4.2 },
     ],
     keys: [
-      [0.35, { ry: 1.15 }], // turn side-on...
-      [0.75, { rx: -0.5, y: 0.2 }], // ...and rear up on the hind legs
-      [1.0, { rx: -0.54 }],
-      [1.3, { rx: 0.05, y: 0, shake: 0.4 }], // stomp
-      [1.55, { rx: 0, shake: 0, ry: 0 }],
-      [1.8, { y: 0.1, ry: 0.35 }], // prance
-      [2.05, { y: 0 }],
-      [2.3, { y: 0.1, ry: -0.35 }],
-      [2.55, { y: 0, ry: 0 }],
-      [2.7, { rx: -0.12, s: 1.05 }], // proud horn glow
-      [3.6, { rx: 0, s: 1 }],
+      [0.35, { ry: 1.15 }], // turn side-on for the leap
+      [0.8, { y: 0.12 }],
+      [1.3, { y: 0, shake: 0.35 }], // land
+      [1.5, { shake: 0 }],
+      [2.0, { ry: 2.6 }], // gallop round in a circle
+      [2.6, { ry: 6.28 }],
+      [2.61, { ry: 0 }],
+      [2.8, { s: 1.05 }], // proud horn glow
+      [3.8, { s: 1 }],
     ],
     bursts: [
       { fx: "dust", at: 1.3, from: "feet" },
       { fx: "shockwave", at: 1.3, from: "feet" },
-      { fx: "sparkles", at: 2.6, from: "horn" },
-      { fx: "rainbow", at: 2.6, for: 1.3, from: "feet" },
-      { fx: "magic", at: 2.7, for: 1.0, from: "horn", amount: 0.5 },
+      { fx: "dust", at: 2.0, from: "feet", amount: 0.6 },
+      { fx: "sparkles", at: 2.7, from: "horn" },
+      { fx: "rainbow", at: 2.7, for: 1.3, from: "feet" },
+      { fx: "magic", at: 2.8, for: 1.0, from: "horn", amount: 0.5 },
     ],
   },
   hero_spirit_stag: {
@@ -265,23 +265,22 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     seconds: 4.2,
     anchors: { antlers: [0, 0.92, 0.05] },
     clips: [
-      { clip: /^Bow$/, from: 0.3, to: 2.0 },
-      { clip: /^Prance$/, from: 3.3, to: 3.9, loop: true },
+      { clip: /^Graze$/, from: 0.2, to: 1.8 },
+      { clip: /^Idle_Look$/, from: 1.8, to: 3.2 },
+      { clip: /^Gallop$/, from: 3.2, to: 3.9, loop: true },
     ],
     keys: [
-      [0.7, { rx: 0.32, z: 0.04 }], // a slow, deep bow
-      [1.3, { rx: 0.34 }],
-      [1.8, { rx: -0.12, z: 0, s: 1.04, y: 0.03 }], // rise proudly
-      [2.4, { rx: -0.06 }],
-      [3.3, { rx: 0, s: 1, y: 0 }],
-      [3.55, { sy: 0.96 }], // hoof tap
-      [3.75, { sy: 1 }],
+      [0.7, { z: 0.04 }], // a slow, deep bow
+      [1.8, { z: 0, s: 1.04, y: 0.03 }], // rise proudly
+      [3.2, { s: 1, y: 0 }],
+      [3.55, { ry: 0.5 }], // a playful trot
+      [3.9, { ry: 0 }],
     ],
     bursts: [
       { fx: "leaves", at: 1.75, from: "antlers", amount: 1.2 },
       { fx: "petals", at: 1.8, for: 1.6, from: "antlers" },
       { fx: "rainbow", at: 1.9, for: 1.3, from: "feet", amount: 0.5 },
-      { fx: "dust", at: 3.6, from: "feet", amount: 0.5 },
+      { fx: "dust", at: 3.4, from: "feet", amount: 0.5 },
     ],
   },
   hero_kitsune: {
