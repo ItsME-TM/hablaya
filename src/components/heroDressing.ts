@@ -77,10 +77,8 @@ function tintUniforms(mesh: THREE.Mesh): TintUniforms | null {
       "#include <color_fragment>",
       "#include <color_fragment>\n  diffuseColor.rgb = heroTint(diffuseColor.rgb);",
     );
-    // Keep a vertex patch the mesh already has (creature body movement, see creatureFlex.ts).
-    (mesh.userData.vertexPatch as ((s: typeof shader) => void) | undefined)?.(shader);
   };
-  material.customProgramCacheKey = () => (mesh.userData.vertexPatch ? "hero-tint-flex" : "hero-tint");
+  material.customProgramCacheKey = () => "hero-tint";
   mesh.material = material;
   mesh.userData.tint = uniforms;
   return uniforms;

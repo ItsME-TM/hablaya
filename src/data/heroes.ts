@@ -18,24 +18,12 @@ export type HeroModel = {
   creature?: boolean;
   /** True for winged flyers that gently hover when static. */
   hover?: boolean;
-  /** Body movement for single-mesh models with no skeleton (see CreatureFlex). */
-  flex?: CreatureFlex;
+  /** A soft glow on the model (flames, magic), pulsing gently and brighter while it performs. */
+  glow?: HeroGlow;
 };
 
-/**
- * Procedural body movement for creatures that ship as one rigid mesh (no bones, no clips): the vertex shader bends
- * regions of the mesh so wings flap, heads nod and look around, and tails sway (src/components/creatureFlex.ts).
- * Regions are picked by position in the model's box: nx and nz run -1..1 across its width / depth (+z faces the
- * camera), ny runs 0..1 up its height.
- */
-export type CreatureFlex = {
-  /** Wings (or a fan of tails): everything beyond |nx| = start bends up and down around a pivot at height pivotY. */
-  wings?: { start: number; full: number; minY: number; pivotY: number; lift: number; speed: number };
-  /** Head: above ny = minY (fully at fullY), within |nx| < maxX and in front of nz = minZ; nods and looks around. */
-  head?: { minY: number; fullY: number; maxX: number; minZ: number; nod: number; turn: number };
-  /** Tail: behind nz = start (fully at end), swaying side to side in a wave. */
-  tail?: { start: number; end: number; sway: number; speed: number };
-};
+/** Emissive look: `color` (times the model's own texture when `fromTexture`) at `strength`, pulsing by `pulse`. */
+export type HeroGlow = { color: string; strength: number; fromTexture?: boolean; pulse?: number; roughness?: number; metalness?: number };
 
 /** Folder the models are served from. */
 export const HERO_FOLDER = "/models/heroes";
@@ -152,7 +140,7 @@ export const HERO_MODELS: HeroModel[] = [
     blurb: "Crystal-maned legend of pure pronunciation.",
     source: "Grab3D CC0 · low-poly-unicorn.glb",
     colors: ["#f1e8ff", "#8a72d6"],
-    flex: { head: { minY: 0.68, fullY: 0.8, maxX: 1, minZ: 0, nod: 0.12, turn: 0.18 }, tail: { start: -0.45, end: -0.9, sway: 0.35, speed: 2.2 } },
+    glow: { color: "#c9b8ff", strength: 0.22, pulse: 0.3, roughness: 0.3, metalness: 0.25 },
     creature: true,
   },
   {
@@ -162,7 +150,7 @@ export const HERO_MODELS: HeroModel[] = [
     blurb: "Forest guardian with blooming antlers.",
     source: "Grab3D CC0 · spirit-stag",
     colors: ["#f5d0a9", "#6e8b3d"],
-    flex: { head: { minY: 0.6, fullY: 0.72, maxX: 1, minZ: -0.3, nod: 0.08, turn: 0.15 }, tail: { start: -0.7, end: -1, sway: 0.25, speed: 3 } },
+    glow: { color: "#9cff9c", strength: 0.05, pulse: 0.6 },
     creature: true,
   },
   {
@@ -172,7 +160,7 @@ export const HERO_MODELS: HeroModel[] = [
     blurb: "Nine-tailed spirit fox blessed with fiery luck.",
     source: "Grab3D CC0 · kitsune-fox",
     colors: ["#ffe6ea", "#c9384a"],
-    flex: { wings: { start: 0.3, full: 0.95, minY: 0.15, pivotY: 0.35, lift: 0.1, speed: 1.4 }, head: { minY: 0.55, fullY: 0.7, maxX: 0.28, minZ: -0.2, nod: 0.08, turn: 0.2 } },
+    glow: { color: "#ffffff", strength: 0.18, fromTexture: true, pulse: 0.4 },
     creature: true,
   },
   {
@@ -182,7 +170,7 @@ export const HERO_MODELS: HeroModel[] = [
     blurb: "Golden-winged sky guardian with sharp eyes.",
     source: "Grab3D CC0 · griffin",
     colors: ["#ffe3a8", "#a86b24"],
-    flex: { wings: { start: 0.3, full: 0.75, minY: 0.45, pivotY: 0.65, lift: 0.18, speed: 2 }, head: { minY: 0.74, fullY: 0.84, maxX: 0.25, minZ: -0.2, nod: 0.1, turn: 0.2 }, tail: { start: -0.5, end: -1, sway: 0.3, speed: 2.5 } },
+    glow: { color: "#ffd27a", strength: 0.06, pulse: 0.3 },
     creature: true,
   },
   {
@@ -192,7 +180,7 @@ export const HERO_MODELS: HeroModel[] = [
     blurb: "Crimson winged wyrm forged in volcano heat.",
     source: "Grab3D CC0 · low-poly-dragon.glb",
     colors: ["#ffb3a1", "#b02a20"],
-    flex: { wings: { start: 0.22, full: 0.6, minY: 0.5, pivotY: 0.7, lift: 0.2, speed: 1.6 }, head: { minY: 0.7, fullY: 0.8, maxX: 0.3, minZ: -0.1, nod: 0.1, turn: 0.2 }, tail: { start: -0.4, end: -1, sway: 0.3, speed: 2 } },
+    glow: { color: "#ff5a1f", strength: 0.12, pulse: 0.5 },
     creature: true,
     hover: true,
   },
@@ -203,7 +191,7 @@ export const HERO_MODELS: HeroModel[] = [
     blurb: "An adorable baby dragon. Breathes fire, learns Spanish.",
     source: "Grab3D CC0 · cartoon-dragon",
     colors: ["#b8f2e6", "#2c8c82"],
-    flex: { wings: { start: 0.45, full: 0.8, minY: 0.42, pivotY: 0.58, lift: 0.28, speed: 2.4 }, head: { minY: 0.6, fullY: 0.72, maxX: 0.5, minZ: -1, nod: 0.07, turn: 0.15 } },
+    glow: { color: "#7fffe0", strength: 0.06, pulse: 0.4 },
     creature: true,
   },
   {
@@ -213,7 +201,7 @@ export const HERO_MODELS: HeroModel[] = [
     blurb: "Rises from every mistake in blazing golden fire.",
     source: "Grab3D CC0 · phoenix",
     colors: ["#ffd68a", "#d93d1c"],
-    flex: { wings: { start: 0.3, full: 0.7, minY: 0.35, pivotY: 0.62, lift: 0.22, speed: 2.2 }, head: { minY: 0.8, fullY: 0.88, maxX: 0.22, minZ: -0.3, nod: 0.1, turn: 0.22 }, tail: { start: -0.3, end: -1, sway: 0.3, speed: 2.4 } },
+    glow: { color: "#ffffff", strength: 0.55, fromTexture: true, pulse: 0.35 },
     creature: true,
     hover: true,
   },

@@ -3,10 +3,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
-import { SHARED_ANIMATION_FILES, heroModel } from "@/data/heroes";
+import { SHARED_ANIMATION_FILES, heroModel, type HeroGlow } from "@/data/heroes";
 import { createDresser, type HeroCapabilities, type HeroDress } from "@/components/heroDressing";
 import { createParticles } from "@/components/heroParticles";
-import { createCreatureFlex, type CreatureFlexer } from "@/components/creatureFlex";
 import { DEFAULT_ANCHORS, REST_POSE, heroShowcase, resolveKeys, showPoseAt, type HeroShowcase } from "@/data/heroShowcase";
 
 /*
@@ -93,6 +92,30 @@ function makeShadow(width: number): THREE.Mesh {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.001;
   return shadow;
+}
+
+/**
+ * A hero's glow (see HeroModel.glow): its own texture lights up a little, so flames and magic look alive.
+ * Applied to the materials as they are now; heroDressing's tint copies them, glow included.
+ */
+function applyGlow(hero: THREE.Object3D, look: HeroGlow | undefined) {
+  if (!look) return null;
+  const materials: THREE.MeshStandardMaterial[] = [];
+  hero.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      const standard = material as THREE.MeshStandardMaterial;
+      if (!standard.isMeshStandardMaterial) continue;
+      standard.emissive = new THREE.Color(look.color);
+      standard.emissiveMap = look.fromTexture ? standard.map : null;
+      if (look.roughness !== undefined) standard.roughness = look.roughness;
+      if (look.metalness !== undefined) standard.metalness = look.metalness;
+      standard.needsUpdate = true;
+      materials.push(standard);
+    }
+  });
+  return { materials, strength: look.strength, pulse: look.pulse ?? 0 };
 }
 
 /** Frees the GPU memory of everything in a scene. */
@@ -187,8 +210,7 @@ export default function Hero3D({
     let happyAction: THREE.AnimationAction | null = null;
     let model: THREE.Object3D | null = null;
     let dresser: ReturnType<typeof createDresser> | null = null;
-    let flexer: CreatureFlexer | null = null;
-    let excitement = 0;
+    let glow: { materials: THREE.MeshStandardMaterial[]; strength: number; pulse: number } | null = null;
     let modelSize: THREE.Vector3 | null = null;
     let elapsed = 0;
     let creatureCheer = 0;
@@ -270,9 +292,16 @@ export default function Hero3D({
         if (!clip) continue;
         const action = mixer.clipAction(clip);
         const previous = showAction ?? happyAction ?? idleAction;
-        action.reset().setLoop(THREE.LoopOnce, 1).setEffectiveWeight(1);
-        action.clampWhenFinished = true;
-        action.timeScale = clip.duration / Math.max(0.1, step.to - step.from);
+        action.reset().setEffectiveWeight(1);
+        if (step.loop) {
+          // A cycle (wing beats, a trot) keeps its own speed and repeats until the next step.
+          action.setLoop(THREE.LoopRepeat, Infinity);
+          action.timeScale = 1;
+        } else {
+          action.setLoop(THREE.LoopOnce, 1);
+          action.clampWhenFinished = true;
+          action.timeScale = clip.duration / Math.max(0.1, step.to - step.from);
+        }
         action.play();
         if (previous && previous !== action) previous.crossFadeTo(action, CLIP_FADE, false);
         if (idleAction && idleAction !== previous && idleAction !== action) idleAction.fadeOut(CLIP_FADE);
@@ -351,10 +380,9 @@ export default function Hero3D({
           pose.z * modelSize.z + (shake ? (Math.random() - 0.5) * shake : 0),
         );
         model.scale.set(pose.s, pose.s * pose.sy * breath * squash, pose.s);
-        if (flexer) {
-          // Livelier while performing; wings beat hard while the show says it's flying.
-          excitement += ((showTime >= 0 ? 1 : 0) - excitement) * Math.min(1, delta * 3);
-          flexer.update(delta, pose.flutter, excitement);
+        if (glow) {
+          const level = glow.strength * (1 + glow.pulse * Math.sin(elapsed * 2.4)) * (showTime >= 0 ? 1.6 : 1);
+          for (const material of glow.materials) material.emissiveIntensity = level;
         }
         if (Math.abs(pose.zoom - cameraZoom) > 1e-4) {
           cameraZoom = pose.zoom;
@@ -439,7 +467,7 @@ export default function Hero3D({
         capabilitiesRef.current?.(dresser.capabilities);
         dressRef.current = (options) => dresser?.dress(options);
         if (dressValue.current) dresser.dress(dressValue.current);
-        flexer = createCreatureFlex(gltf.scene, heroMeta.current?.flex, reduceMotion);
+        glow = applyGlow(gltf.scene, heroMeta.current?.glow);
         // Fit (before async gear attaches, so a long staff doesn't shrink the hero): feet on the floor, centred.
         const bounds = new THREE.Box3().setFromObject(model);
         const size = bounds.getSize(new THREE.Vector3());

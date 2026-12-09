@@ -77,8 +77,11 @@ export type ShowBurst = {
   amount?: number;
 };
 
-/** An animation clip step for rigged models: the first clip matching `clip` plays, stretched to fit [from, to]. */
-export type ShowClip = { clip: RegExp; from: number; to: number };
+/**
+ * An animation clip step for rigged models: the first clip matching `clip` plays from `from`, stretched to end at
+ * `to`, or with `loop` repeating at its own speed (wing beats, a trot) until the next step.
+ */
+export type ShowClip = { clip: RegExp; from: number; to: number; loop?: boolean };
 
 export type HeroShowcase = {
   /** Shown under the hero: what it's doing. */
@@ -107,6 +110,11 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     caption: "Takes flight and breathes fire!",
     seconds: 4.2,
     anchors: { mouth: [0, 0.66, 0.42] },
+    clips: [
+      { clip: /^Fly$/, from: 0.45, to: 1.45, loop: true },
+      { clip: /^Roar$/, from: 1.45, to: 2.75 },
+      { clip: /^Fly$/, from: 2.75, to: 3.85, loop: true },
+    ],
     keys: [
       [0.35, { sy: 0.82, y: 0 }], // crouch
       [0.6, { sy: 1.12, y: 0.32, rx: -0.12, zoom: 1.45, flutter: 1 }], // launch
@@ -135,6 +143,11 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     caption: "Roars and sweeps a firestorm!",
     seconds: 4.4,
     anchors: { mouth: [0.06, 0.8, 0.42] },
+    clips: [
+      { clip: /^Fly$/, from: 0.3, to: 0.9, loop: true },
+      { clip: /^Roar$/, from: 0.9, to: 2.8 },
+      { clip: /^Fly$/, from: 2.8, to: 3.9, loop: true },
+    ],
     keys: [
       [0.45, { y: 0.18, zoom: 1.35, flutter: 0.8 }], // rise
       [0.95, { rx: -0.3, y: 0.24, sy: 1.06 }], // rear back, chest swells
@@ -156,6 +169,11 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     caption: "Burns to ash, is reborn and soars off in flames!",
     seconds: 6.0,
     anchors: { tail: [0, 0.3, -0.25] },
+    clips: [
+      { clip: /^Fly$/, from: 0.3, to: 1.7, loop: true },
+      { clip: /^Roar$/, from: 3.2, to: 4.0 },
+      { clip: /^Fly$/, from: 4.0, to: 5.7, loop: true },
+    ],
     keys: [
       [0.5, { y: 0.15, zoom: 1.3, flutter: 0.6 }], // rise on a column of fire
       [1.2, { y: 0.22, s: 1.05, rx: -0.1 }], // engulfed in flames
@@ -187,6 +205,11 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     caption: "Soars, screeches and sheds golden feathers!",
     seconds: 4.4,
     anchors: { mouth: [0.05, 0.86, 0.4] },
+    clips: [
+      { clip: /^Fly$/, from: 0.6, to: 2.1, loop: true },
+      { clip: /^Roar$/, from: 2.1, to: 3.0 },
+      { clip: /^Fly$/, from: 3.0, to: 3.5, loop: true },
+    ],
     keys: [
       [0.35, { sy: 0.85 }], // crouch
       [0.7, { sy: 1.1, y: 0.4, rx: -0.15, zoom: 1.5, flutter: 1 }], // leap
@@ -212,6 +235,10 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     caption: "Rears up and casts rainbow magic!",
     seconds: 4.2,
     anchors: { horn: [0, 0.97, 0.34] },
+    clips: [
+      { clip: /^Rear$/, from: 0.3, to: 1.4 },
+      { clip: /^Prance$/, from: 1.55, to: 2.6, loop: true },
+    ],
     keys: [
       [0.35, { ry: 1.15 }], // turn side-on...
       [0.75, { rx: -0.5, y: 0.2 }], // ...and rear up on the hind legs
@@ -237,6 +264,10 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     caption: "Bows deeply and its antlers bloom!",
     seconds: 4.2,
     anchors: { antlers: [0, 0.92, 0.05] },
+    clips: [
+      { clip: /^Bow$/, from: 0.3, to: 2.0 },
+      { clip: /^Prance$/, from: 3.3, to: 3.9, loop: true },
+    ],
     keys: [
       [0.7, { rx: 0.32, z: 0.04 }], // a slow, deep bow
       [1.3, { rx: 0.34 }],
@@ -256,6 +287,10 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
   hero_kitsune: {
     caption: "Summons dancing foxfire!",
     seconds: 4.4,
+    clips: [
+      { clip: /^Pounce$/, from: 0, to: 1.1 },
+      { clip: /^Roar$/, from: 1.2, to: 2.6 },
+    ],
     keys: [
       [0.25, { y: 0.14, x: -0.12, ry: 0.4 }], // playful hops
       [0.5, { y: 0, x: -0.14 }],
