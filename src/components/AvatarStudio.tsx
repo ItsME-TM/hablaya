@@ -26,6 +26,7 @@ import { HeroThumb } from "@/components/HeroThumb";
 import type { HeroCapabilities } from "@/components/heroDressing";
 import { availableHeroes } from "@/lib/heroFiles";
 import { GEAR, HEROES_WITHOUT_GEAR, TINTS, heroModel } from "@/data/heroes";
+import { heroShowcase } from "@/data/heroShowcase";
 import { Sheet } from "@/components/Sheet";
 
 type Status = { ok: boolean; text: string } | null;
@@ -102,6 +103,8 @@ export function AvatarStudio({
   /** Heroes whose model file is on the server (null while checking). */
   const [heroFiles, setHeroFiles] = useState<Set<string> | null>(null);
   const [cheerKey, setCheerKey] = useState(0);
+  /** Bumped to (re)play a just-bought hero's showcase in the "It's yours!" sheet. */
+  const [showKey, setShowKey] = useState(0);
   const [capabilities, setCapabilities] = useState<HeroCapabilities | null>(null);
   const noGear = HEROES_WITHOUT_GEAR.has(draft.hero);
 
@@ -193,9 +196,12 @@ export function AvatarStudio({
     const look = { ...draft, [item.slot]: item.id };
     setDraft(look);
     flash(item.slot);
-    if (item.slot === "hero") setCheerKey((key) => key + 1);
+    if (item.slot === "hero") setShowKey((key) => key + 1); // its own performance plays in the sheet
     if (lockedPieces(look, nowOwned, badges).length === 0) await save(look);
   }
+
+  /** The showcase to play in the sheet: only for a hero just bought whose 3D model is on the server. */
+  const boughtShow = justBought?.slot === "hero" && !heroMissing(justBought) ? heroShowcase(justBought.id) : undefined;
 
   const closeSheet = useCallback(() => {
     setBuying(null);
@@ -492,7 +498,7 @@ export function AvatarStudio({
       <Sheet open={!!buying} onClose={closeSheet} title={justBought ? "It's yours!" : "Buy this piece?"}>
         {buying && (
           <div className="relative flex flex-col items-center overflow-hidden text-center">
-            <div className="relative flex h-48 w-full items-center justify-center">
+            <div className={`relative flex w-full items-center justify-center ${boughtShow ? "h-64" : "h-48"}`}>
               {justBought && (
                 <span
                   aria-hidden
@@ -504,8 +510,17 @@ export function AvatarStudio({
                   }}
                 />
               )}
-              <div key={justBought ? "owned" : "preview"} className={`relative ${justBought ? "anim-flip-in" : "anim-pop"}`}>
-                <PieceThumb item={buying} look={draft} size={150} />
+              {boughtShow ? (
+                // A new hero performs its own showcase (a dragon flies and breathes fire, ...).
+                <div className="anim-pop relative w-full">
+                  <HeroStage heroId={buying.id} height={256} showKey={showKey} fallback={<PieceThumb item={buying} look={draft} size={150} />} />
+                </div>
+              ) : null}
+              <div
+                key={justBought ? "owned" : "preview"}
+                className={boughtShow ? "pointer-events-none absolute right-8 top-4" : `relative ${justBought ? "anim-flip-in" : "anim-pop"}`}
+              >
+                {!boughtShow && <PieceThumb item={buying} look={draft} size={150} />}
                 {justBought && (
                   <span className="stamp-in absolute -right-4 -top-2 rounded-xl border-2 border-terra bg-card px-2 py-0.5 text-sm font-black text-terra">
                     NEW!
@@ -514,6 +529,18 @@ export function AvatarStudio({
               </div>
             </div>
             <p className="mt-1 text-xl font-bold">{buying.title}</p>
+            {boughtShow && (
+              <p className="anim-rise mt-0.5 flex items-center gap-2 text-sm font-semibold text-muted">
+                {heroModel(buying.id)?.emoji} {boughtShow.caption}
+                <button
+                  onClick={() => setShowKey((key) => key + 1)}
+                  className="rounded-full border border-line px-2 py-0.5 text-xs font-bold text-lavender"
+                  aria-label="Watch the performance again"
+                >
+                  ↻ Again
+                </button>
+              </p>
+            )}
             <p
               className="mt-1 rounded-full px-3 py-0.5 text-xs font-bold uppercase text-white"
               style={{ background: RARITY_INFO[buying.rarity].color }}
