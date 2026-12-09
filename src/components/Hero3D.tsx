@@ -13,7 +13,7 @@ import { DEFAULT_ANCHORS, REST_POSE, heroShowcase, resolveKeys, showPoseAt, type
  * (next/dynamic), so three.js never weighs down other pages.
  * - The model is fitted to the box automatically, whatever size it was made at.
  * - It plays an "idle" clip if it has one (or one from SHARED_ANIMATION_FILES); tapping plays a happy clip.
- * - Static creatures breathe or gently hover and hop joyfully when tapped.
+ * - Static creatures breathe or gently hover; tapping one plays its showcase (below).
  * - Changing `showKey` plays the hero's own "It's yours!" performance (src/data/heroShowcase.ts): a dragon takes
  *   flight and breathes fire, a phoenix is reborn in flames, a skeleton falls apart and rebuilds itself...
  * - Drag sideways to turn it; it drifts back to face you.
@@ -316,13 +316,13 @@ export default function Hero3D({
           const target = reduceMotion ? 0 : Math.sin(elapsed * 0.6) * IDLE_SWAY;
           turn += (target - turn) * Math.min(1, delta * RETURN_SPEED);
         }
-        let spinOffset = 0;
         let hopY = 0;
+        let squash = 1;
         if (creatureCheer > 0) {
           creatureCheer = Math.max(0, creatureCheer - delta / CREATURE_CHEER_SECONDS);
           const progress = 1 - creatureCheer;
           hopY = Math.sin(progress * Math.PI) * h * 0.16;
-          spinOffset = Math.sin(progress * Math.PI * 0.5) * Math.PI * 2;
+          squash = 1 + Math.sin(progress * Math.PI * 2) * 0.08; // a springy hop (no spin)
         }
 
         // Idle life for static models: flyers hover, the rest breathe.
@@ -339,13 +339,13 @@ export default function Hero3D({
         // The showcase pose (all rest values when no show is playing).
         const shake = pose.shake * h * SHAKE_SIZE;
         const flutterY = pose.flutter * Math.sin(elapsed * FLUTTER_SPEED) * h * FLUTTER_SIZE;
-        model.rotation.set(idleTilt + pose.rx, turn + spinOffset + pose.ry, pose.rz);
+        model.rotation.set(idleTilt + pose.rx, turn + pose.ry, pose.rz);
         model.position.set(
           pose.x * modelSize.x + (shake ? (Math.random() - 0.5) * shake : 0),
           hopY + idleY + pose.y * h + flutterY,
           pose.z * modelSize.z + (shake ? (Math.random() - 0.5) * shake : 0),
         );
-        model.scale.set(pose.s, pose.s * pose.sy * breath, pose.s);
+        model.scale.set(pose.s, pose.s * pose.sy * breath * squash, pose.s);
         if (Math.abs(pose.zoom - cameraZoom) > 1e-4) {
           cameraZoom = pose.zoom;
           fitCamera();
@@ -387,7 +387,13 @@ export default function Hero3D({
         idleAction.crossFadeTo(happyAction, 0.15, false);
         return;
       }
-      if (!reduceMotion) creatureCheer = 1;
+      if (reduceMotion) return;
+      // Creatures without a happy clip (dragons, phoenix, griffin, ...) play their own showcase instead.
+      if (showcaseRef.current) {
+        startShow();
+        return;
+      }
+      creatureCheer = 1;
     };
 
     function onPointerDown(event: PointerEvent) {
