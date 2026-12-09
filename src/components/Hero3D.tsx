@@ -6,6 +6,8 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { SHARED_ANIMATION_FILES, heroModel, type HeroGlow } from "@/data/heroes";
 import { createDresser, type HeroCapabilities, type HeroDress } from "@/components/heroDressing";
 import { createParticles } from "@/components/heroParticles";
+import { buildCreatureClips } from "@/components/creatureClips";
+import { creatureMoves } from "@/data/creatureMoves";
 import { DEFAULT_ANCHORS, REST_POSE, heroShowcase, resolveKeys, showPoseAt, type HeroShowcase } from "@/data/heroShowcase";
 
 /*
@@ -13,10 +15,13 @@ import { DEFAULT_ANCHORS, REST_POSE, heroShowcase, resolveKeys, showPoseAt, type
  * (next/dynamic), so three.js never weighs down other pages.
  * - The model is fitted to the box automatically, whatever size it was made at.
  * - It plays an "idle" clip if it has one (or one from SHARED_ANIMATION_FILES); tapping plays a happy clip.
+ * - Rigged creatures (dragons, phoenix, griffin, kitsune) get body clips built from src/data/creatureMoves.ts: they
+ *   breathe and look around, and tapping one plays its showcase, e.g. the dragon stands up, breathes fire, sits down.
  * - Static creatures breathe or gently hover; tapping one plays its showcase (below).
  * - Changing `showKey` plays the hero's own "It's yours!" performance (src/data/heroShowcase.ts): a dragon takes
  *   flight and breathes fire, a phoenix is reborn in flames, a skeleton falls apart and rebuilds itself...
- * - Drag sideways to turn it; it drifts back to face you.
+ * - Drag sideways to turn it; it drifts back to face you (heroes also sway a little; creatures keep still and let
+ *   their own bodies move).
  * - `dress` (gear, wings/back, colours, hat / cape) is applied live, so changing it never reloads the model.
  * - Drawing stops while the box is off screen or the tab is hidden, and everything is freed on unmount.
  */
@@ -227,6 +232,10 @@ export default function Hero3D({
     const pose = { ...REST_POSE };
     const anchorPoint = new THREE.Vector3();
     const anchorDir = new THREE.Vector3();
+    const anchorTurn = new THREE.Quaternion();
+    const anchorOffset = new THREE.Vector3();
+    /** Anchors pinned to a bone ({ bone, at }): the rest offset from the bone, and the bone's rest turn (inverted). */
+    const pinnedAnchors = new Map<string, { bone: THREE.Object3D; offset: THREE.Vector3; restInverse: THREE.Quaternion }>();
 
     // Dragging state (kept in plain variables: no allocations in the frame loop).
     let dragging = false;
@@ -255,17 +264,51 @@ export default function Hero3D({
       fitCamera();
     }
 
-    /** World position of a showcase anchor: a bone, or a point in the model's box that moves with it. */
-    function anchorAt(name: string, out: THREE.Vector3): THREE.Vector3 {
-      if (!model || !modelSize) return out.set(0, 0, 0);
-      if (name === "feet") return out.set(model.position.x, 0, model.position.z); // always on the floor
+    /** Records where each bone-pinned anchor sits on its bone, while the model is still in its rest pose. */
+    function pinAnchors(hero: THREE.Object3D, pivot: THREE.Object3D, size: THREE.Vector3) {
+      pivot.updateMatrixWorld(true);
+      for (const [name, anchor] of Object.entries(showcaseRef.current?.anchors ?? {})) {
+        if (typeof anchor === "string" || Array.isArray(anchor)) continue;
+        const bone = hero.getObjectByName(anchor.bone);
+        if (!bone) continue;
+        const point = pivot.localToWorld(new THREE.Vector3(anchor.at[0] * size.x, anchor.at[1] * size.y, anchor.at[2] * size.z));
+        const offset = point.sub(bone.getWorldPosition(new THREE.Vector3()));
+        pinnedAnchors.set(name, { bone, offset, restInverse: bone.getWorldQuaternion(new THREE.Quaternion()).invert() });
+      }
+    }
+
+    /**
+     * World position of a showcase anchor: a bone, a point pinned to a bone, or a point in the model's box that moves
+     * with it. Returns true when the point follows a bone; `anchorTurn` then holds how far that bone has turned.
+     */
+    function anchorAt(name: string, out: THREE.Vector3): boolean {
+      if (!model || !modelSize) {
+        out.set(0, 0, 0);
+        return false;
+      }
+      if (name === "feet") {
+        out.set(model.position.x, 0, model.position.z); // always on the floor
+        return false;
+      }
+      const pinned = pinnedAnchors.get(name);
+      if (pinned) {
+        pinned.bone.getWorldQuaternion(anchorTurn).multiply(pinned.restInverse);
+        anchorOffset.copy(pinned.offset).multiplyScalar(model.scale.x).applyQuaternion(anchorTurn);
+        pinned.bone.getWorldPosition(out).add(anchorOffset);
+        return true;
+      }
       const anchor = show?.anchors?.[name] ?? DEFAULT_ANCHORS[name] ?? DEFAULT_ANCHORS.center;
       if (typeof anchor === "string") {
         const bone = model.getObjectByName(anchor);
-        if (bone) return bone.getWorldPosition(out);
+        if (bone) {
+          bone.getWorldPosition(out);
+          return false;
+        }
         return anchorAt("center", out);
       }
-      return model.localToWorld(out.set(anchor[0] * modelSize.x, anchor[1] * modelSize.y, anchor[2] * modelSize.z));
+      const at = Array.isArray(anchor) ? anchor : anchor.at; // a pinned anchor whose bone is missing stays in the box
+      model.localToWorld(out.set(at[0] * modelSize.x, at[1] * modelSize.y, at[2] * modelSize.z));
+      return false;
     }
 
     /** Starts the hero's showcase (or waits for the model to load first). */
@@ -313,10 +356,15 @@ export default function Hero3D({
         if (burst.for === undefined) {
           if (!(from < burst.at && burst.at <= to)) continue;
         } else if (to < burst.at || from > burst.at + burst.for) continue;
-        anchorAt(from_, anchorPoint);
-        if (burst.dir) anchorDir.set(...burst.dir).transformDirection(model.matrixWorld);
-        else if (burst.fx === "shockwave" && from_ === "feet") anchorDir.set(0, 0, 0);
-        else anchorDir.set(0, 0, 1).transformDirection(model.matrixWorld);
+        const followsBone = anchorAt(from_, anchorPoint);
+        if (burst.fx === "shockwave" && from_ === "feet" && !burst.dir) anchorDir.set(0, 0, 0);
+        else {
+          if (burst.dir) anchorDir.set(...burst.dir);
+          else anchorDir.set(0, 0, 1);
+          // A bone's turn already includes the whole model's turn (it was measured with the model facing forward).
+          if (followsBone) anchorDir.applyQuaternion(anchorTurn).normalize();
+          else anchorDir.transformDirection(model.matrixWorld);
+        }
         const window_ = burst.for === undefined ? 0 : Math.min(to, burst.at + burst.for) - Math.max(from, burst.at);
         particles.emit(burst.fx, anchorPoint, anchorDir, {
           burst: burst.for === undefined,
@@ -348,7 +396,8 @@ export default function Hero3D({
       if (model && modelSize) {
         const h = modelSize.y;
         if (!dragging) {
-          const target = reduceMotion ? 0 : Math.sin(elapsed * 0.6) * IDLE_SWAY;
+          // Creatures don't sway as one solid block: their own body clips keep them alive.
+          const target = reduceMotion || isCreature ? 0 : Math.sin(elapsed * 0.6) * IDLE_SWAY;
           turn += (target - turn) * Math.min(1, delta * RETURN_SPEED);
         }
         let hopY = 0;
@@ -464,6 +513,8 @@ export default function Hero3D({
           return;
         }
         model = gltf.scene;
+        // Built first, while the bones are still in their rest pose.
+        const bodyClips = buildCreatureClips(gltf.scene, creatureMoves(heroMeta.current?.id ?? ""));
         dresser = createDresser(gltf.scene, loader);
         capabilitiesRef.current?.(dresser.capabilities);
         dressRef.current = (options) => dresser?.dress(options);
@@ -482,9 +533,11 @@ export default function Hero3D({
         particles.setUnit(size.y);
         scene.add(pivot);
         scene.add(makeShadow(Math.max(size.x, size.z) * 1.45));
+        pinAnchors(gltf.scene, pivot, size);
         fitCamera();
 
-        const clips = gltf.animations.length > 0 ? gltf.animations : shared;
+        // The built body clips come first, so their "Idle" wins over the model's own stiffer one.
+        const clips = [...bodyClips, ...(gltf.animations.length > 0 ? gltf.animations : shared)];
         allClips = clips;
         if (clips.length > 0) {
           mixer = new THREE.AnimationMixer(gltf.scene);

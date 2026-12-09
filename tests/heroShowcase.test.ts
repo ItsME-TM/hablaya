@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { HERO_MODELS, SHARED_ANIMATION_FILES } from "../src/data/heroes.ts";
+import { creatureMoves } from "../src/data/creatureMoves.ts";
 import { DEFAULT_ANCHORS, HERO_SHOWCASES, REST_POSE, SHOW_FX, resolveKeys, showPoseAt } from "../src/data/heroShowcase.ts";
 
 /** Animation clip names inside a .glb (read from its JSON chunk). */
@@ -48,7 +49,9 @@ test("showcase: every clip a show asks for exists for that hero", () => {
     const show = HERO_SHOWCASES[hero.id];
     if (!show.clips) continue;
     const own = clipNames(hero.file);
-    const available = own.length > 0 ? own : hero.creature ? [] : shared; // same rule as Hero3D
+    // Same rule as Hero3D: the clips built from creatureMoves, then the model's own (or the shared pack).
+    const built = creatureMoves(hero.id).map((move) => move.name);
+    const available = [...built, ...(own.length > 0 ? own : hero.creature ? [] : shared)];
     for (const { clip } of show.clips) assert.ok(available.some((name) => clip.test(name)), `${hero.id}: no clip ${clip}`);
   }
 });

@@ -59,8 +59,12 @@ export const SHOW_FX = [
 ] as const;
 export type ShowFx = (typeof SHOW_FX)[number];
 
-/** Named points on the model. A string is a bone/node name (three.js drops dots: "handslot.r" -> "handslotr"). */
-export type ShowAnchor = [x: number, y: number, z: number] | string;
+/**
+ * Named points on the model. A string is a bone/node name (three.js drops dots: "handslot.r" -> "handslotr").
+ * `{ bone, at }` is a point in the model's box (`at`, measured in the rest pose) that then moves and turns with the
+ * bone, so a dragon's fire comes out of its mouth and follows its head; a burst's `dir` turns with the bone too.
+ */
+export type ShowAnchor = [x: number, y: number, z: number] | string | { bone: string; at: [x: number, y: number, z: number] };
 export type ShowAnchors = Record<string, ShowAnchor>;
 
 export type ShowBurst = {
@@ -105,87 +109,65 @@ export const DEFAULT_ANCHORS: ShowAnchors = {
 const KAYKIT_ANCHORS: ShowAnchors = { hand: "handslotr", handLeft: "handslotl", chest: "chest", head: "head" };
 
 export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
-  // ---------- Winged & magical creatures (single static meshes: the motion is all procedural) ----------
+  // ---------- Winged & magical creatures: their bodies move through the clips built in creatureMoves.ts ----------
   hero_dragon: {
-    caption: "Takes flight and breathes fire!",
-    seconds: 4.2,
-    anchors: { mouth: [0, 0.66, 0.42] },
-    clips: [
-      { clip: /^Fly$/, from: 0.45, to: 1.45, loop: true },
-      { clip: /^Roar$/, from: 1.45, to: 2.75 },
-      { clip: /^Fly$/, from: 2.75, to: 3.85, loop: true },
-    ],
+    caption: "Stands up, breathes fire, then sits back down!",
+    seconds: 5.6,
+    anchors: { mouth: { bone: "head", at: [0, 0.66, 0.42] } },
+    clips: [{ clip: /^StandBreatheFire$/, from: 0, to: 5.6 }],
     keys: [
-      [0.35, { sy: 0.82, y: 0 }], // crouch
-      [0.6, { sy: 1.12, y: 0.32, rx: -0.12, zoom: 1.45, flutter: 1 }], // launch
-      [1.0, { sy: 1, y: 0.42, rx: 0 }],
-      [1.3, { ry: -0.85, y: 0.4, x: -0.06 }], // turn to the side...
-      [1.45, { rx: -0.22 }], // ...rear back to inhale
-      [1.7, { rx: 0.12 }], // FIRE
-      [2.6, { rx: 0.05, ry: -0.6 }],
-      [2.85, { ry: 0, x: 0, rx: 0 }],
-      [3.15, { x: 0.22, rz: -0.35, y: 0.48 }], // happy swoop
-      [3.45, { x: -0.18, rz: 0.3, y: 0.38 }],
-      [3.75, { x: 0, rz: 0, y: 0.08, flutter: 0.6, zoom: 1.15 }],
-      [3.9, { y: 0, sy: 0.85, flutter: 0 }], // land
-      [4.05, { sy: 1.05, zoom: 1 }],
+      [1.0, { zoom: 1.15 }], // room to stand up tall
+      [4.9, { zoom: 1 }],
     ],
     bursts: [
-      { fx: "dust", at: 0.55, from: "feet" },
-      { fx: "embers", at: 1.4, for: 0.3, from: "mouth", amount: 0.6 },
-      { fx: "fire", at: 1.65, for: 0.95, from: "mouth", dir: [0, -0.12, 1] },
-      { fx: "embers", at: 2.0, for: 1.0, from: "mouth", amount: 0.8 },
-      { fx: "dust", at: 3.88, from: "feet" },
-      { fx: "sparkles", at: 3.95, from: "center", amount: 0.7 },
+      { fx: "dust", at: 0.95, from: "feet", amount: 0.5 },
+      { fx: "embers", at: 1.9, for: 0.45, from: "mouth", amount: 0.5 },
+      { fx: "fire", at: 2.35, for: 1.45, from: "mouth", dir: [0, -0.12, 1] },
+      { fx: "embers", at: 2.6, for: 1.2, from: "mouth", amount: 0.8 },
+      { fx: "smoke", at: 4.1, from: "mouth", amount: 0.5 },
+      { fx: "dust", at: 4.85, from: "feet", amount: 0.8 },
     ],
   },
   hero_fire_dragon: {
-    caption: "Roars and sweeps a firestorm!",
-    seconds: 4.4,
-    anchors: { mouth: [0.06, 0.8, 0.42] },
-    clips: [
-      { clip: /^Fly$/, from: 0.3, to: 0.9, loop: true },
-      { clip: /^Roar$/, from: 0.9, to: 2.8 },
-      { clip: /^Fly$/, from: 2.8, to: 3.9, loop: true },
-    ],
+    caption: "Rears up, roars and sweeps a firestorm!",
+    seconds: 5.0,
+    anchors: { mouth: { bone: "head", at: [0.06, 0.8, 0.42] } },
+    clips: [{ clip: /^RearRoarFire$/, from: 0, to: 5.0 }],
     keys: [
-      [0.45, { y: 0.18, zoom: 1.35, flutter: 0.8 }], // rise
-      [0.95, { rx: -0.3, y: 0.24, sy: 1.06 }], // rear back, chest swells
-      [1.25, { rx: 0.14, sy: 1, shake: 0.5, ry: -0.55 }], // lunge
-      [2.45, { ry: 0.55, rx: 0.1, shake: 0.35 }], // sweep the flames across
-      [2.75, { ry: 0, rx: 0, shake: 0 }],
-      [3.2, { y: 0.3, rx: -0.15, s: 1.06 }], // triumphant pose
-      [3.9, { y: 0, rx: 0, s: 1, flutter: 0, zoom: 1 }],
+      [1.0, { zoom: 1.25 }],
+      [1.8, { shake: 0.35 }], // the roar
+      [3.2, { shake: 0 }],
+      [3.7, { shake: 0.9 }], // front feet slam down
+      [4.0, { shake: 0 }],
+      [4.5, { zoom: 1 }],
     ],
     bursts: [
-      { fx: "embers", at: 0.6, for: 0.65, from: "mouth", amount: 0.8 },
-      { fx: "fire", at: 1.2, for: 1.45, from: "mouth", dir: [0, -0.2, 1], amount: 1.3 },
-      { fx: "shockwave", at: 1.2, from: "mouth" },
-      { fx: "embers", at: 2.6, for: 1.4, from: "center", amount: 1.2 },
-      { fx: "fireball", at: 3.2, from: "center", amount: 0.7 },
+      { fx: "dust", at: 0.4, from: "feet", amount: 0.5 },
+      { fx: "embers", at: 1.4, for: 0.4, from: "mouth", amount: 0.8 },
+      { fx: "fire", at: 1.8, for: 1.5, from: "mouth", dir: [0, -0.2, 1], amount: 1.3 },
+      { fx: "shockwave", at: 1.8, from: "mouth" },
+      { fx: "embers", at: 2.6, for: 1.0, from: "center", amount: 1.2 },
+      { fx: "dust", at: 3.7, from: "feet", amount: 1.4 },
+      { fx: "shockwave", at: 3.7, from: "feet" },
     ],
   },
   hero_phoenix: {
     caption: "Burns to ash, is reborn and soars off in flames!",
     seconds: 6.0,
-    anchors: { tail: [0, 0.3, -0.25] },
-    clips: [
-      { clip: /^Fly$/, from: 0.3, to: 1.7, loop: true },
-      { clip: /^Roar$/, from: 3.2, to: 4.0 },
-      { clip: /^Fly$/, from: 4.0, to: 5.7, loop: true },
-    ],
+    anchors: { tail: { bone: "tail1", at: [0, 0.3, -0.25] } },
+    clips: [{ clip: /^Rebirth$/, from: 0, to: 6.0 }],
     keys: [
-      [0.5, { y: 0.15, zoom: 1.3, flutter: 0.6 }], // rise on a column of fire
-      [1.2, { y: 0.22, s: 1.05, rx: -0.1 }], // engulfed in flames
-      [1.8, { s: 0.55, sy: 0.7, y: 0.08, rx: 0 }], // burning down...
-      [2.2, { s: 0.01, sy: 1, y: 0 }], // ...to a pile of ash
+      [0.5, { y: 0.1, zoom: 1.3 }], // rises on a column of fire, wings wide
+      [1.3, { y: 0.14, s: 1.04 }],
+      [1.9, { s: 0.6, sy: 0.75, y: 0.06 }], // wraps its wings round itself and burns down...
+      [2.25, { s: 0.01, sy: 1, y: 0 }], // ...to a pile of ash
       [3.0, { s: 0.01 }], // the ash smoulders
-      [3.4, { s: 1.2, y: 0.15 }], // reborn from the ash, bigger
+      [3.35, { s: 1.15, y: 0.12 }], // bursts out of the ash, wings flung open
       [3.7, { s: 1 }],
-      [4.3, { y: 0.9, x: 0.45, s: 0.6, ry: 0.5, rz: -0.3, zoom: 1.8, flutter: 1 }], // soars off trailing fire
-      [4.9, { y: 0.8, x: -0.45, s: 0.7, ry: -0.5, rz: 0.3 }], // loops across the sky
-      [5.5, { y: 0.1, x: 0, s: 1, ry: 0, rz: 0, zoom: 1.1, flutter: 0.4 }], // swoops home
-      [5.85, { y: 0, flutter: 0, zoom: 1 }],
+      [4.4, { y: 0.75, x: 0.35, s: 0.7, ry: 0.4, zoom: 1.7 }], // soars off, wings beating
+      [5.0, { y: 0.7, x: -0.35, ry: -0.4 }],
+      [5.5, { y: 0.08, x: 0, s: 1, ry: 0, zoom: 1.1 }], // swoops home and flares to land
+      [5.85, { y: 0, zoom: 1 }],
     ],
     bursts: [
       { fx: "flameColumn", at: 0.1, for: 2.0, from: "feet" },
@@ -204,31 +186,25 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
   hero_griffin: {
     caption: "Soars, screeches and sheds golden feathers!",
     seconds: 4.4,
-    anchors: { mouth: [0.05, 0.86, 0.4] },
-    clips: [
-      { clip: /^Fly$/, from: 0.6, to: 2.1, loop: true },
-      { clip: /^Roar$/, from: 2.1, to: 3.0 },
-      { clip: /^Fly$/, from: 3.0, to: 3.5, loop: true },
-    ],
+    anchors: { mouth: { bone: "head", at: [0.05, 0.86, 0.4] } },
+    clips: [{ clip: /^SoarScreech$/, from: 0, to: 4.4 }],
     keys: [
-      [0.35, { sy: 0.85 }], // crouch
-      [0.7, { sy: 1.1, y: 0.4, rx: -0.15, zoom: 1.5, flutter: 1 }], // leap
-      [1.1, { sy: 1, x: 0.25, rz: -0.4, ry: 0.5, rx: 0 }], // circle the sky
-      [1.6, { x: -0.25, rz: 0.4, ry: -0.5, y: 0.5 }],
-      [2.0, { x: 0, rz: 0, ry: 0, y: 0.42 }],
-      [2.25, { rx: -0.35 }], // throw the head back...
-      [2.5, { rx: 0.08, shake: 0.4 }], // ...SCREECH
-      [2.9, { rx: 0, shake: 0 }],
-      [3.55, { y: 0, sy: 0.82, flutter: 0, zoom: 1 }], // land
-      [3.75, { sy: 1.06 }],
-      [3.95, { sy: 1 }],
+      [0.4, { y: 0 }], // crouches (its legs bend)
+      [0.75, { y: 0.3, zoom: 1.45 }], // leaps, wings beating
+      [1.2, { y: 0.45, x: 0.15 }], // banks round the sky
+      [1.7, { y: 0.5, x: -0.15 }],
+      [2.1, { y: 0.42, x: 0 }],
+      [2.55, { shake: 0.4 }], // SCREECH
+      [2.95, { shake: 0 }],
+      [3.45, { y: 0.08 }], // flares and reaches down to land
+      [3.6, { y: 0, zoom: 1 }],
     ],
     bursts: [
-      { fx: "dust", at: 0.65, from: "feet" },
-      { fx: "feathers", at: 0.9, for: 2.6, from: "above" },
-      { fx: "shockwave", at: 2.45, from: "mouth" },
-      { fx: "sparkles", at: 2.45, from: "mouth", amount: 0.6 },
-      { fx: "dust", at: 3.55, from: "feet", amount: 1.2 },
+      { fx: "dust", at: 0.7, from: "feet" },
+      { fx: "feathers", at: 0.9, for: 2.5, from: "above" },
+      { fx: "shockwave", at: 2.55, from: "mouth" },
+      { fx: "sparkles", at: 2.55, from: "mouth", amount: 0.6 },
+      { fx: "dust", at: 3.6, from: "feet", amount: 1.2 },
     ],
   },
   hero_unicorn: {
@@ -286,25 +262,18 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
   hero_kitsune: {
     caption: "Summons dancing foxfire!",
     seconds: 4.4,
-    clips: [
-      { clip: /^Pounce$/, from: 0, to: 1.1 },
-      { clip: /^Roar$/, from: 1.2, to: 2.6 },
-    ],
+    clips: [{ clip: /^FoxfireCall$/, from: 0, to: 4.4 }],
     keys: [
-      [0.25, { y: 0.14, x: -0.12, ry: 0.4 }], // playful hops
-      [0.5, { y: 0, x: -0.14 }],
-      [0.75, { y: 0.14, x: 0.12, ry: -0.4 }],
-      [1.0, { y: 0, x: 0.14 }],
-      [1.3, { x: 0, ry: 0, rx: -0.12, s: 1.05 }], // call the spirit flames
-      [2.4, { rx: -0.08 }],
-      [2.6, { s: 0.01 }], // vanish in a puff...
-      [3.0, { s: 0.01 }],
-      [3.25, { s: 1.12, rx: 0 }], // ...and pop back
-      [3.5, { s: 1 }],
+      [2.45, { s: 1 }],
+      [2.65, { s: 0.01 }], // vanishes in a puff...
+      [3.05, { s: 0.01 }],
+      [3.3, { s: 1.1 }], // ...and pops back
+      [3.55, { s: 1 }],
     ],
     bursts: [
-      { fx: "foxfire", at: 1.25, for: 1.45, from: "center" },
-      { fx: "smoke", at: 2.5, from: "center" },
+      { fx: "dust", at: 0.95, from: "feet", amount: 0.5 },
+      { fx: "foxfire", at: 1.25, for: 1.35, from: "center" },
+      { fx: "smoke", at: 2.55, from: "center" },
       { fx: "magic", at: 3.15, from: "center", amount: 0.7 },
       { fx: "sparkles", at: 3.2, from: "center", amount: 0.8 },
     ],
