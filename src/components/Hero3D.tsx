@@ -5,6 +5,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { SHARED_ANIMATION_FILES, heroModel } from "@/data/heroes";
 import { createDresser, type HeroCapabilities, type HeroDress } from "@/components/heroDressing";
+import { createParticles } from "@/components/heroParticles";
+import { DEFAULT_ANCHORS, REST_POSE, heroShowcase, resolveKeys, showPoseAt, type HeroShowcase } from "@/data/heroShowcase";
 
 /*
  * One 3D hero, drawn with plain three.js (no React renderer). Loaded only in the browser through HeroStage
@@ -12,6 +14,8 @@ import { createDresser, type HeroCapabilities, type HeroDress } from "@/componen
  * - The model is fitted to the box automatically, whatever size it was made at.
  * - It plays an "idle" clip if it has one (or one from SHARED_ANIMATION_FILES); tapping plays a happy clip.
  * - Static creatures breathe or gently hover and hop joyfully when tapped.
+ * - Changing `showKey` plays the hero's own "It's yours!" performance (src/data/heroShowcase.ts): a dragon takes
+ *   flight and breathes fire, a phoenix is reborn in flames, a skeleton falls apart and rebuilds itself...
  * - Drag sideways to turn it; it drifts back to face you.
  * - `dress` (gear, wings/back, colours, hat / cape) is applied live, so changing it never reloads the model.
  * - Drawing stops while the box is off screen or the tab is hidden, and everything is freed on unmount.
@@ -44,6 +48,13 @@ const TAP_SLOP = 6;
 const IDLE_SWAY = 0.35;
 /** Procedural cheer duration (seconds) for models without a happy animation clip. */
 const CREATURE_CHEER_SECONDS = 0.65;
+/** Wing-beat speed (radians per second) and size (fraction of the model's height) while a showcase flies. */
+const FLUTTER_SPEED = 28;
+const FLUTTER_SIZE = 0.025;
+/** Ground-shake size (fraction of the model's height). */
+const SHAKE_SIZE = 0.012;
+/** Cross-fade between showcase clips (s). */
+const CLIP_FADE = 0.2;
 
 const draco = new DRACOLoader();
 draco.setDecoderPath("/draco/");
@@ -104,6 +115,7 @@ export default function Hero3D({
   heroId,
   height = 280,
   cheerKey = 0,
+  showKey = 0,
   dress,
   onCapabilities,
   fallback,
@@ -115,6 +127,8 @@ export default function Hero3D({
   height?: number;
   /** Change this number to make the hero cheer (e.g. after buying or saving). */
   cheerKey?: number;
+  /** Change this number to play the hero's showcase performance (e.g. right after buying it). */
+  showKey?: number;
   /** Reports which customization slots the loaded 3D rig supports. */
   onCapabilities?: (caps: HeroCapabilities) => void;
   /** Shown when the hero's model file isn't there. */
@@ -123,6 +137,9 @@ export default function Hero3D({
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const cheerRef = useRef<() => void>(() => {});
+  const showRef = useRef<() => void>(() => {});
+  const showcaseRef = useRef<HeroShowcase | undefined>(undefined);
+  showcaseRef.current = heroShowcase(heroId);
   /** Applies a dress to the loaded hero (a no-op until it has loaded). */
   const dressRef = useRef<(options: HeroDress) => void>(() => {});
   const dressValue = useRef(dress);
@@ -158,6 +175,8 @@ export default function Hero3D({
     sun.position.set(3, 5, 4);
     scene.add(sun);
     const camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 200);
+    const particles = createParticles(scene);
+    const drawingSize = new THREE.Vector2();
 
     const clock = new THREE.Clock();
     let mixer: THREE.AnimationMixer | null = null;
@@ -168,6 +187,18 @@ export default function Hero3D({
     let modelSize: THREE.Vector3 | null = null;
     let elapsed = 0;
     let creatureCheer = 0;
+    let allClips: THREE.AnimationClip[] = [];
+
+    // Showcase state: time into the show (< 0 = not playing), its eased key frames, and the clip playing now.
+    let show: HeroShowcase | undefined;
+    let showFrames: ReturnType<typeof resolveKeys> = [];
+    let showTime = -1;
+    let showPending = false;
+    let showAction: THREE.AnimationAction | null = null;
+    let cameraZoom = 1;
+    const pose = { ...REST_POSE };
+    const anchorPoint = new THREE.Vector3();
+    const anchorDir = new THREE.Vector3();
 
     // Dragging state (kept in plain variables: no allocations in the frame loop).
     let dragging = false;
@@ -178,9 +209,11 @@ export default function Hero3D({
     function fitCamera() {
       if (!modelSize) return;
       const fitHeight = Math.max(modelSize.y, modelSize.x / Math.max(0.5, camera.aspect)) * FRAME_MARGIN;
-      const distance = fitHeight / 2 / Math.tan(THREE.MathUtils.degToRad(FIELD_OF_VIEW / 2));
-      camera.position.set(0, modelSize.y * 0.55, distance + modelSize.z / 2);
-      camera.lookAt(0, modelSize.y * 0.5, 0);
+      const distance = (fitHeight / 2 / Math.tan(THREE.MathUtils.degToRad(FIELD_OF_VIEW / 2))) * cameraZoom;
+      // Zoomed out for a flight: look a little higher, where the hero is flying.
+      const lookY = modelSize.y * (0.5 + (cameraZoom - 1) * 0.5);
+      camera.position.set(0, lookY + modelSize.y * 0.05, distance + modelSize.z / 2);
+      camera.lookAt(0, lookY, 0);
     }
 
     function resize() {
@@ -189,7 +222,82 @@ export default function Hero3D({
       renderer.setSize(width, boxHeight, false);
       camera.aspect = width / boxHeight;
       camera.updateProjectionMatrix();
+      renderer.getDrawingBufferSize(drawingSize);
+      particles.resize(drawingSize.y, FIELD_OF_VIEW);
       fitCamera();
+    }
+
+    /** World position of a showcase anchor: a bone, or a point in the model's box that moves with it. */
+    function anchorAt(name: string, out: THREE.Vector3): THREE.Vector3 {
+      if (!model || !modelSize) return out.set(0, 0, 0);
+      if (name === "feet") return out.set(model.position.x, 0, model.position.z); // always on the floor
+      const anchor = show?.anchors?.[name] ?? DEFAULT_ANCHORS[name] ?? DEFAULT_ANCHORS.center;
+      if (typeof anchor === "string") {
+        const bone = model.getObjectByName(anchor);
+        if (bone) return bone.getWorldPosition(out);
+        return anchorAt("center", out);
+      }
+      return model.localToWorld(out.set(anchor[0] * modelSize.x, anchor[1] * modelSize.y, anchor[2] * modelSize.z));
+    }
+
+    /** Starts the hero's showcase (or waits for the model to load first). */
+    function startShow() {
+      show = showcaseRef.current;
+      if (!show || reduceMotion) return;
+      if (!model) {
+        showPending = true;
+        return;
+      }
+      showPending = false;
+      particles.clear();
+      creatureCheer = 0;
+      showFrames = resolveKeys(show);
+      showTime = 0;
+      runShow(-1e-6, 0, 0);
+    }
+
+    /** Clips, particles and bursts that fall between two moments of the show. */
+    function runShow(from: number, to: number, delta: number) {
+      if (!show || !model) return;
+      for (const step of show.clips ?? []) {
+        if (!(from < step.from && step.from <= to) || !mixer) continue;
+        const clip = pickClip(allClips, [step.clip]);
+        if (!clip) continue;
+        const action = mixer.clipAction(clip);
+        const previous = showAction ?? happyAction ?? idleAction;
+        action.reset().setLoop(THREE.LoopOnce, 1).setEffectiveWeight(1);
+        action.clampWhenFinished = true;
+        action.timeScale = clip.duration / Math.max(0.1, step.to - step.from);
+        action.play();
+        if (previous && previous !== action) previous.crossFadeTo(action, CLIP_FADE, false);
+        if (idleAction && idleAction !== previous && idleAction !== action) idleAction.fadeOut(CLIP_FADE);
+        showAction = action;
+      }
+      for (const burst of show.bursts) {
+        const from_ = burst.from ?? "center";
+        if (burst.for === undefined) {
+          if (!(from < burst.at && burst.at <= to)) continue;
+        } else if (to < burst.at || from > burst.at + burst.for) continue;
+        anchorAt(from_, anchorPoint);
+        if (burst.dir) anchorDir.set(...burst.dir).transformDirection(model.matrixWorld);
+        else if (burst.fx === "shockwave" && from_ === "feet") anchorDir.set(0, 0, 0);
+        else anchorDir.set(0, 0, 1).transformDirection(model.matrixWorld);
+        const window_ = burst.for === undefined ? 0 : Math.min(to, burst.at + burst.for) - Math.max(from, burst.at);
+        particles.emit(burst.fx, anchorPoint, anchorDir, {
+          burst: burst.for === undefined,
+          delta: Math.max(0, window_ || delta),
+          amount: burst.amount,
+        });
+      }
+    }
+
+    function endShow() {
+      showTime = -1;
+      if (showAction && idleAction && showAction !== idleAction) {
+        idleAction.reset().setEffectiveWeight(1).play();
+        showAction.crossFadeTo(idleAction, 0.3, false);
+      }
+      showAction = null;
     }
 
     function frame() {
@@ -197,7 +305,13 @@ export default function Hero3D({
       elapsed += delta;
       mixer?.update(delta);
       dresser?.update(delta);
+      const showFrom = showTime;
+      if (showTime >= 0) {
+        showTime += delta;
+        showPoseAt(showFrames, showTime, pose);
+      } else Object.assign(pose, REST_POSE);
       if (model && modelSize) {
+        const h = modelSize.y;
         if (!dragging) {
           const target = reduceMotion ? 0 : Math.sin(elapsed * 0.6) * IDLE_SWAY;
           turn += (target - turn) * Math.min(1, delta * RETURN_SPEED);
@@ -207,23 +321,43 @@ export default function Hero3D({
         if (creatureCheer > 0) {
           creatureCheer = Math.max(0, creatureCheer - delta / CREATURE_CHEER_SECONDS);
           const progress = 1 - creatureCheer;
-          hopY = Math.sin(progress * Math.PI) * modelSize.y * 0.16;
+          hopY = Math.sin(progress * Math.PI) * h * 0.16;
           spinOffset = Math.sin(progress * Math.PI * 0.5) * Math.PI * 2;
         }
-        model.rotation.y = turn + spinOffset;
 
+        // Idle life for static models: flyers hover, the rest breathe.
+        let idleY = 0;
+        let idleTilt = 0;
+        let breath = 1;
         if (!idleAction && !reduceMotion) {
           if (isHover) {
-            model.position.y = hopY + (Math.sin(elapsed * 2.1) * 0.5 + 0.5) * modelSize.y * 0.045;
-            model.rotation.x = Math.sin(elapsed * 2.1) * 0.04;
-          } else {
-            model.position.y = hopY;
-            model.scale.y = 1 + Math.sin(elapsed * 2.5) * 0.015;
-          }
-        } else {
-          model.position.y = hopY;
+            idleY = (Math.sin(elapsed * 2.1) * 0.5 + 0.5) * h * 0.045;
+            idleTilt = Math.sin(elapsed * 2.1) * 0.04;
+          } else breath = 1 + Math.sin(elapsed * 2.5) * 0.015;
+        }
+
+        // The showcase pose (all rest values when no show is playing).
+        const shake = pose.shake * h * SHAKE_SIZE;
+        const flutterY = pose.flutter * Math.sin(elapsed * FLUTTER_SPEED) * h * FLUTTER_SIZE;
+        model.rotation.set(idleTilt + pose.rx, turn + spinOffset + pose.ry, pose.rz);
+        model.position.set(
+          pose.x * modelSize.x + (shake ? (Math.random() - 0.5) * shake : 0),
+          hopY + idleY + pose.y * h + flutterY,
+          pose.z * modelSize.z + (shake ? (Math.random() - 0.5) * shake : 0),
+        );
+        model.scale.set(pose.s, pose.s * pose.sy * breath, pose.s);
+        if (Math.abs(pose.zoom - cameraZoom) > 1e-4) {
+          cameraZoom = pose.zoom;
+          fitCamera();
+        }
+
+        if (showTime >= 0) {
+          model.updateMatrixWorld(true);
+          runShow(showFrom, showTime, delta);
+          if (show && showTime >= show.seconds) endShow();
         }
       }
+      particles.update(delta);
       renderer.render(scene, camera);
     }
 
@@ -244,7 +378,9 @@ export default function Hero3D({
     sizeWatcher.observe(box);
     resize();
 
+    showRef.current = startShow;
     cheerRef.current = () => {
+      if (showTime >= 0) return; // let the show finish
       if (happyAction && idleAction) {
         happyAction.stop();
         happyAction.reset().setLoop(THREE.LoopOnce, 1).setEffectiveWeight(1).play();
@@ -293,14 +429,17 @@ export default function Hero3D({
         const center = bounds.getCenter(new THREE.Vector3());
         model.position.set(-center.x, -bounds.min.y, -center.z);
         const pivot = new THREE.Group();
+        pivot.rotation.order = "YXZ"; // turn first, then pitch: a showcase "rear back" tips the hero's own head back
         pivot.add(model);
         model = pivot;
         modelSize = size;
+        particles.setUnit(size.y);
         scene.add(pivot);
         scene.add(makeShadow(Math.max(size.x, size.z) * 1.45));
         fitCamera();
 
         const clips = gltf.animations.length > 0 ? gltf.animations : shared;
+        allClips = clips;
         if (clips.length > 0) {
           mixer = new THREE.AnimationMixer(gltf.scene);
           const idleClip = pickClip(clips, IDLE_CLIPS) ?? clips[0];
@@ -310,7 +449,7 @@ export default function Hero3D({
             happyAction = mixer.clipAction(happyClip);
             happyAction.clampWhenFinished = true;
             mixer.addEventListener("finished", (event) => {
-              if (event.action !== happyAction || !idleAction) return;
+              if (event.action !== happyAction || !idleAction || showTime >= 0) return;
               idleAction.reset().setEffectiveWeight(1).play();
               happyAction.crossFadeTo(idleAction, 0.25, false);
             });
@@ -318,6 +457,7 @@ export default function Hero3D({
         }
         setStatus("ready");
         updateLoop();
+        if (showPending) startShow();
       })
       .catch(() => {
         if (!cancelled) setStatus("missing");
@@ -334,6 +474,8 @@ export default function Hero3D({
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointercancel", onPointerUp);
       mixer?.stopAllAction();
+      particles.dispose();
+      showRef.current = () => {};
       dressRef.current = () => {};
       // Gear that isn't held right now isn't in the scene: free it too.
       dresser?.gearModels().then((models) => models.forEach((gear) => gear && disposeScene(gear)));
@@ -346,6 +488,10 @@ export default function Hero3D({
   useEffect(() => {
     if (cheerKey > 0) cheerRef.current();
   }, [cheerKey]);
+
+  useEffect(() => {
+    if (showKey > 0) showRef.current();
+  }, [showKey]);
 
   // Re-dress when a piece changes (compared by value, so a new object with the same pieces does nothing).
   const dressKey = dress

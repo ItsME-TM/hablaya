@@ -14,6 +14,7 @@ export function HeroStage({
   heroId,
   height = 280,
   cheerKey,
+  showKey,
   dress,
   onCapabilities,
   fallback,
@@ -23,13 +24,15 @@ export function HeroStage({
   dress?: HeroDress;
   height?: number;
   cheerKey?: number;
+  /** Change to play the hero's showcase performance (see src/data/heroShowcase.ts). */
+  showKey?: number;
   onCapabilities?: (caps: HeroCapabilities) => void;
   fallback?: ReactNode;
   className?: string;
 }) {
   return (
     <div style={{ height }} className={`w-full ${className ?? ""}`}>
-      <Hero3D heroId={heroId} height={height} cheerKey={cheerKey} dress={dress} onCapabilities={onCapabilities} fallback={fallback} />
+      <Hero3D heroId={heroId} height={height} cheerKey={cheerKey} showKey={showKey} dress={dress} onCapabilities={onCapabilities} fallback={fallback} />
     </div>
   );
 }
