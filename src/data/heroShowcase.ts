@@ -44,6 +44,7 @@ export const SHOW_FX = [
   "leaves", // green leaves bursting up then fluttering down
   "petals", // pink & white blossom petals
   "feathers", // golden feathers drifting down from above
+  "ash", // grey ash flakes puffing out, then drifting down
   "smoke", // grey puff
   "shadow", // dark purple-black smoke
   "dust", // a ring of dust kicked up from the floor
@@ -152,26 +153,34 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     ],
   },
   hero_phoenix: {
-    caption: "Bursts into flame and is reborn!",
-    seconds: 4.4,
+    caption: "Burns to ash, is reborn and soars off in flames!",
+    seconds: 6.0,
+    anchors: { tail: [0, 0.3, -0.25] },
     keys: [
-      [0.6, { y: 0.22, zoom: 1.35, flutter: 0.8 }], // rise on a column of fire
-      [1.4, { y: 0.32, s: 1.08, rx: -0.1 }],
-      [1.75, { s: 0.02, rx: 0 }], // collapse into a fireball...
-      [2.35, { s: 0.02 }],
-      [2.6, { s: 1.22, y: 0.36 }], // ...and rise again, bigger
-      [2.9, { s: 1 }],
-      [3.6, { y: 0.12, flutter: 0.5 }],
-      [4.1, { y: 0, flutter: 0, zoom: 1 }],
+      [0.5, { y: 0.15, zoom: 1.3, flutter: 0.6 }], // rise on a column of fire
+      [1.2, { y: 0.22, s: 1.05, rx: -0.1 }], // engulfed in flames
+      [1.8, { s: 0.55, sy: 0.7, y: 0.08, rx: 0 }], // burning down...
+      [2.2, { s: 0.01, sy: 1, y: 0 }], // ...to a pile of ash
+      [3.0, { s: 0.01 }], // the ash smoulders
+      [3.4, { s: 1.2, y: 0.15 }], // reborn from the ash, bigger
+      [3.7, { s: 1 }],
+      [4.3, { y: 0.9, x: 0.45, s: 0.6, ry: 0.5, rz: -0.3, zoom: 1.8, flutter: 1 }], // soars off trailing fire
+      [4.9, { y: 0.8, x: -0.45, s: 0.7, ry: -0.5, rz: 0.3 }], // loops across the sky
+      [5.5, { y: 0.1, x: 0, s: 1, ry: 0, rz: 0, zoom: 1.1, flutter: 0.4 }], // swoops home
+      [5.85, { y: 0, flutter: 0, zoom: 1 }],
     ],
     bursts: [
-      { fx: "flameColumn", at: 0.1, for: 1.6, from: "feet" },
-      { fx: "embers", at: 0.4, for: 1.3, from: "center" },
-      { fx: "fireball", at: 1.7, from: "center", amount: 1.3 },
-      { fx: "fire", at: 1.75, for: 0.6, from: "center", dir: [0, 1, 0], amount: 0.6 },
-      { fx: "shockwave", at: 2.5, from: "center", dir: [0, 0, 1] },
-      { fx: "sparkles", at: 2.5, from: "center", amount: 1.4 },
-      { fx: "embers", at: 2.5, for: 1.6, from: "center", amount: 1.3 },
+      { fx: "flameColumn", at: 0.1, for: 2.0, from: "feet" },
+      { fx: "fire", at: 1.0, for: 1.1, from: "center", dir: [0, 1, 0], amount: 0.5 },
+      { fx: "embers", at: 0.4, for: 1.8, from: "center" },
+      { fx: "ash", at: 1.95, from: "center", amount: 1.3 },
+      { fx: "ash", at: 2.0, for: 1.2, from: "center", amount: 0.5 },
+      { fx: "embers", at: 2.2, for: 1.1, from: "feet", amount: 0.5 },
+      { fx: "fireball", at: 3.25, from: "center", amount: 1.2 },
+      { fx: "shockwave", at: 3.3, from: "feet" },
+      { fx: "sparkles", at: 3.35, from: "center", amount: 1.2 },
+      { fx: "fire", at: 3.8, for: 1.6, from: "tail", dir: [0, -0.3, -1], amount: 0.8 },
+      { fx: "embers", at: 3.8, for: 1.8, from: "center", amount: 1.2 },
     ],
   },
   hero_griffin: {
