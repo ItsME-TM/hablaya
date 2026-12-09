@@ -12,12 +12,14 @@ import { GapGame } from "./GapGame";
 import { BuilderGame } from "./BuilderGame";
 import { PairsGame } from "./PairsGame";
 import { DictationGame } from "./DictationGame";
+import { VerbGame } from "./VerbGame";
+import { VERBS } from "@/lib/verbs";
 
 /** Picks the game component for an id and runs it inside the shared GameShell. */
 export function GameClient({ id, pool }: { id: GameId; pool: GameItem[] }) {
   const game = gameById(id)!;
   return (
-    <GameShell game={game} wordCount={pool.length}>
+    <GameShell game={game} wordCount={id === "verbs" ? VERBS.length : pool.length} countLabel={id === "verbs" ? "verbs" : "phrases"}>
       {(api) => {
         switch (id) {
           case "rush":
@@ -44,6 +46,8 @@ export function GameClient({ id, pool }: { id: GameId; pool: GameItem[] }) {
             return <PairsGame pool={pool} api={api} />;
           case "dictation":
             return <DictationGame pool={pool} api={api} />;
+          case "verbs":
+            return <VerbGame api={api} />;
         }
       }}
     </GameShell>
