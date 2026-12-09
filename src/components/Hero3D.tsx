@@ -107,6 +107,7 @@ function applyGlow(hero: THREE.Object3D, look: HeroGlow | undefined) {
     for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       const standard = material as THREE.MeshStandardMaterial;
       if (!standard.isMeshStandardMaterial) continue;
+      if (look.materials && !new RegExp(look.materials, "i").test(standard.name)) continue;
       standard.emissive = new THREE.Color(look.color);
       standard.emissiveMap = look.fromTexture ? standard.map : null;
       if (look.roughness !== undefined) standard.roughness = look.roughness;
