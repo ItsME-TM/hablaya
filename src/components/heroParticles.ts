@@ -107,6 +107,11 @@ const FX: Record<Exclude<ShowFx, "shockwave">, FxRecipe> = {
     count: 12,
     spawn: { life: 2.4, speed: 0.1, spread: Math.PI, size: [0.1, 0.09], colors: [["#ffe9a8", "#e3a63a"], ["#ffffff", "#f3dfb0"]], gravity: 0.3, drag: 2.5, shape: SHAPE_LEAF, spin: 2, sway: 0.7, jitter: 0.55 },
   },
+  ash: {
+    rate: 40,
+    count: 50,
+    spawn: { life: 1.8, speed: 0.7, spread: Math.PI, size: [0.05, 0.035], colors: [["#8d8a86", "#5b5855"], ["#b9b4ad", "#77736e"], ["#3f3c3a", "#6e6a66"]], gravity: 0.45, drag: 2.2, shape: SHAPE_LEAF, spin: 3, sway: 0.4, jitter: 0.1, mode: "all" },
+  },
   smoke: {
     rate: 40,
     count: 30,
