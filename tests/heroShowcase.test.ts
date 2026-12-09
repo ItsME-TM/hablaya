@@ -65,3 +65,14 @@ test("showcase: the body always settles back to its normal pose", () => {
   assert.equal(showPoseAt(frames, 1.5).y, 0.5);
   assert.equal(showPoseAt(frames, 2).rx, 0.5);
 });
+
+test("body movement: every creature without its own clips has a flex recipe, so none stands like a statue", () => {
+  for (const hero of HERO_MODELS) {
+    if (!hero.creature || clipNames(hero.file).length > 0) continue;
+    const flex = hero.flex;
+    assert.ok(flex && (flex.wings || flex.head || flex.tail), `${hero.id} has no body movement`);
+    if (flex.wings) assert.ok(flex.wings.start < flex.wings.full, hero.id);
+    if (flex.head) assert.ok(flex.head.minY < flex.head.fullY, hero.id);
+    if (flex.tail) assert.ok(flex.tail.start > flex.tail.end, hero.id);
+  }
+});

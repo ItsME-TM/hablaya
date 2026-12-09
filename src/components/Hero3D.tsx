@@ -6,6 +6,7 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { SHARED_ANIMATION_FILES, heroModel } from "@/data/heroes";
 import { createDresser, type HeroCapabilities, type HeroDress } from "@/components/heroDressing";
 import { createParticles } from "@/components/heroParticles";
+import { createCreatureFlex, type CreatureFlexer } from "@/components/creatureFlex";
 import { DEFAULT_ANCHORS, REST_POSE, heroShowcase, resolveKeys, showPoseAt, type HeroShowcase } from "@/data/heroShowcase";
 
 /*
@@ -148,6 +149,8 @@ export default function Hero3D({
   capabilitiesRef.current = onCapabilities;
   const [status, setStatus] = useState<Status>("loading");
   const meta = heroModel(heroId);
+  const heroMeta = useRef(meta);
+  heroMeta.current = meta;
   const file = meta?.file;
   const isCreature = Boolean(meta?.creature);
   const isHover = Boolean(meta?.hover);
@@ -184,6 +187,8 @@ export default function Hero3D({
     let happyAction: THREE.AnimationAction | null = null;
     let model: THREE.Object3D | null = null;
     let dresser: ReturnType<typeof createDresser> | null = null;
+    let flexer: CreatureFlexer | null = null;
+    let excitement = 0;
     let modelSize: THREE.Vector3 | null = null;
     let elapsed = 0;
     let creatureCheer = 0;
@@ -346,6 +351,11 @@ export default function Hero3D({
           pose.z * modelSize.z + (shake ? (Math.random() - 0.5) * shake : 0),
         );
         model.scale.set(pose.s, pose.s * pose.sy * breath * squash, pose.s);
+        if (flexer) {
+          // Livelier while performing; wings beat hard while the show says it's flying.
+          excitement += ((showTime >= 0 ? 1 : 0) - excitement) * Math.min(1, delta * 3);
+          flexer.update(delta, pose.flutter, excitement);
+        }
         if (Math.abs(pose.zoom - cameraZoom) > 1e-4) {
           cameraZoom = pose.zoom;
           fitCamera();
@@ -429,6 +439,7 @@ export default function Hero3D({
         capabilitiesRef.current?.(dresser.capabilities);
         dressRef.current = (options) => dresser?.dress(options);
         if (dressValue.current) dresser.dress(dressValue.current);
+        flexer = createCreatureFlex(gltf.scene, heroMeta.current?.flex, reduceMotion);
         // Fit (before async gear attaches, so a long staff doesn't shrink the hero): feet on the floor, centred.
         const bounds = new THREE.Box3().setFromObject(model);
         const size = bounds.getSize(new THREE.Vector3());
