@@ -37,32 +37,29 @@ export function DailyQuests({ chestReady = false }: { chestReady?: boolean }) {
   useEffect(() => {
     let cancelled = false;
     supabaseClient().then((supabase) => {
-      if (!cancelled) loadQuests(supabase);
+      if (cancelled) return;
+      const since = localMidnight().toISOString();
+      Promise.all([
+        supabase.from("daily_activity").select("xp, seconds, lessons").eq("day", day).maybeSingle(),
+        supabase.from("sessions").select("kind").gte("started_at", since),
+        supabase.from("conversations").select("*", { count: "exact", head: true }).gte("updated_at", since),
+      ]).then(([{ data: activity }, { data: sessions }, { count: talks }]) => {
+        setStats(questStatsFrom({ activity, sessionKinds: (sessions ?? []).map((s) => s.kind as string), talks: talks ?? 0 }));
+      });
+      if (chestReady) {
+        supabase
+          .from("reward_claims")
+          .select("claim_key")
+          .eq("kind", "quest_chest")
+          .eq("claim_key", day)
+          .maybeSingle()
+          .then(({ data, error }) => setChest(error ? "unknown" : data ? "opened" : "closed"));
+      }
     });
     return () => {
       cancelled = true;
     };
   }, [day, chestReady]);
-
-  function loadQuests(supabase: Awaited<ReturnType<typeof supabaseClient>>) {
-    const since = localMidnight().toISOString();
-    Promise.all([
-      supabase.from("daily_activity").select("xp, seconds, lessons").eq("day", day).maybeSingle(),
-      supabase.from("sessions").select("kind").gte("started_at", since),
-      supabase.from("conversations").select("*", { count: "exact", head: true }).gte("updated_at", since),
-    ]).then(([{ data: activity }, { data: sessions }, { count: talks }]) => {
-      setStats(questStatsFrom({ activity, sessionKinds: (sessions ?? []).map((s) => s.kind as string), talks: talks ?? 0 }));
-    });
-    if (chestReady) {
-      supabase
-        .from("reward_claims")
-        .select("claim_key")
-        .eq("kind", "quest_chest")
-        .eq("claim_key", day)
-        .maybeSingle()
-        .then(({ data, error }) => setChest(error ? "unknown" : data ? "opened" : "closed"));
-    }
-  }
 
   const allDone = !!stats && allQuestsDone(quests, stats);
 
