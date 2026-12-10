@@ -70,3 +70,39 @@ test("takeSentences keeps closing quotes and repeated marks with the sentence", 
   assert.deepEqual(takeSentences('Dijo "¡Qué caro!" y se fue', 0, false).sentences, ['Dijo "¡Qué caro!"']);
   assert.deepEqual(takeSentences("¿¡En serio?! Vale", 0, false).sentences, ["¿¡En serio?!"]);
 });
+
+import { missionInstructions, parseGoals } from "../src/lib/talkFormat.ts";
+import { MISSIONS } from "../src/data/missions.ts";
+import { SCENARIOS } from "../src/data/lessons.ts";
+import { parseSavedTalk } from "../src/lib/talkResume.ts";
+
+test("mission GOALS line: parsed, kept out of the correction, out-of-range numbers dropped", () => {
+  const text = "ES: ¡Perfecto! ¿Algo más?\nEN: Perfect! Anything else?\nFIX: none\nGOALS: 1, 3, 3, 7";
+  assert.deepEqual(parseGoals(text, 3), [1, 3]);
+  const r = finalizeReply(text);
+  assert.equal(r.correction, null);
+  assert.equal(r.reply_en, "Perfect! Anything else?");
+  assert.deepEqual(parseGoals("ES: Hola\nEN: Hi\nFIX: none\nGOALS: none", 3), []);
+  assert.deepEqual(parseGoals("ES: Hola\nEN: Hi\nFIX: none", 3), []);
+  const withFix = finalizeReply("ES: Bien\nEN: Good\nFIX: It's 'quiero', not 'quero'.\nGOALS: 2");
+  assert.equal(withFix.correction, "It's 'quiero', not 'quero'.");
+  // A model that skips EN still doesn't leak GOALS into the reply.
+  assert.equal(parseTagged("ES: Hola\nGOALS: 1").es, "Hola");
+});
+
+test("missions: every mission belongs to a real scene and has 3–4 goals with hints", () => {
+  const ids = new Set(SCENARIOS.map((s) => s.id));
+  for (const [id, goals] of Object.entries(MISSIONS)) {
+    assert.ok(ids.has(id), `${id} is not a scenario`);
+    assert.ok(goals.length >= 3 && goals.length <= 4, id);
+    for (const g of goals) assert.ok(g.en && g.hint, id);
+  }
+  const text = missionInstructions(MISSIONS.cafe);
+  assert.match(text, /1\. Order a drink/);
+  assert.match(text, /GOALS:/);
+});
+
+test("saved talk keeps mission goals", () => {
+  const raw = JSON.stringify({ conversationId: "c", scenarioId: "cafe", savedAt: 1000, goals: [1, "x", 2], turns: [{ role: "user", content: "hola" }] });
+  assert.deepEqual(parseSavedTalk(raw, 2000)?.goals, [1, 2]);
+});

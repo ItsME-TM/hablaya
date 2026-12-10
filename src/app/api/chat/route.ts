@@ -5,7 +5,8 @@ import { SCENARIOS, TUTOR } from "@/data/lessons";
 import { XP } from "@/lib/progress";
 import { awardBadges, recordActivity, safeDay } from "@/lib/awards";
 import { int, isUuid, readJson } from "@/lib/validate";
-import { TALK_FORMAT_INSTRUCTIONS, finalizeReply, type TalkReply } from "@/lib/talkFormat";
+import { TALK_FORMAT_INSTRUCTIONS, finalizeReply, missionInstructions, parseGoals, type TalkReply } from "@/lib/talkFormat";
+import { missionFor } from "@/data/missions";
 import { adjustLevel, baseTalkLevel, levelRules, type TalkLevel } from "@/lib/talkLevel";
 
 type Turn = { role: "user" | "assistant"; content: string };
@@ -76,7 +77,8 @@ async function loadPersonal(supabase: Awaited<ReturnType<typeof getUser>>["supab
  * while it's being written:
  *   {"t":"d","v":"<text piece>"}   …repeated
  *   {"t":"reset"}                  the stream broke: forget the text so far, a full reply follows in "done"
- *   {"t":"done","reply_es":…,"reply_en":…,"correction":…,"level":1-5}   once the reply is complete
+ *   {"t":"done","reply_es":…,"reply_en":…,"correction":…,"goals"?:[1,3],"level":1-5}   once the reply is complete
+ *                                                    (goals only in scenes with a mission: see data/missions)
  *   {"t":"error","error":"…"}      if no reply could be produced
  * Errors before streaming starts (quota, bad request) are normal JSON responses with an error status.
  * The opening turn uses the scene's written opener, so it needs no AI request at all.
@@ -89,6 +91,7 @@ export async function POST(req: Request) {
   if (!body || !isUuid(body.conversationId)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   const conversationId = body.conversationId;
   const scenario = SCENARIOS.find((s) => s.id === body.scenarioId) ?? SCENARIOS[0];
+  const mission = missionFor(scenario.id);
   const allTurns = cleanTurns(body.messages).slice(-40); // what gets saved
   const history = allTurns.slice(-HISTORY_TURNS); // what the AI sees
   if (history.length === 0) return NextResponse.json({ error: "Bad request" }, { status: 400 });
@@ -112,7 +115,7 @@ Always:
 - If the learner's last message has a mistake, give a one-line correction in English in your voice: a playful jab, the fix, and a hopeful nudge. Otherwise none.
 - When natural, reuse these words the learner struggles with: ${weakList}.
 - Their messages come from speech recognition: ignore missing accents and punctuation, and if a word looks garbled, guess what they meant and carry on.
-${TALK_FORMAT_INSTRUCTIONS}
+${TALK_FORMAT_INSTRUCTIONS}${mission ? `\n\n${missionInstructions(mission)}` : ""}
 
 The learner's level right now is ${level} of 5:
 ${levelRules(level)}`;
@@ -175,6 +178,7 @@ ${levelRules(level)}`;
 
         const reply = finalizeReply(full);
         if (!reply.reply_es) throw new Error("Empty reply");
+        if (mission) reply.goals = parseGoals(full, mission.length);
         // The reply goes out before the save so the learner isn't kept waiting on the database. The response
         // stays open until the save finishes, so the server still completes it.
         send({ t: "done", ...reply, level });

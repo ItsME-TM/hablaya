@@ -5,7 +5,8 @@
  */
 
 export type SavedTurn = { role: "user" | "assistant"; content: string; en?: string; correction?: string | null };
-export type SavedTalk = { conversationId: string; scenarioId: string; turns: SavedTurn[]; savedAt: number };
+/** `goals` = mission goals reached so far (1-based), for scenes with a mission. */
+export type SavedTalk = { conversationId: string; scenarioId: string; turns: SavedTurn[]; savedAt: number; goals?: number[] };
 
 const KEY = "hablaya-talk";
 /** Older than this, the scene has gone cold: start fresh. */
@@ -28,7 +29,8 @@ export function parseSavedTalk(raw: string | null, now: number): SavedTalk | nul
       }));
     // Only worth offering once the learner has actually said something.
     if (!turns.some((t) => t.role === "user")) return null;
-    return { conversationId: v.conversationId, scenarioId: v.scenarioId, turns, savedAt: v.savedAt };
+    const goals = Array.isArray(v.goals) ? v.goals.filter((n: unknown): n is number => Number.isInteger(n) && (n as number) > 0) : [];
+    return { conversationId: v.conversationId, scenarioId: v.scenarioId, turns, savedAt: v.savedAt, ...(goals.length ? { goals } : {}) };
   } catch {
     return null;
   }
