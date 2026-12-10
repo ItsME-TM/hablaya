@@ -392,6 +392,13 @@ export default function Hero3D({
       const lookY = modelSize.y * (0.5 + (cameraZoom - 1) * 0.5);
       camera.position.set(0, lookY + modelSize.y * 0.05, distance + modelSize.z / 2);
       camera.lookAt(0, lookY, 0);
+      // Keep the whole model (and a flight's zoomed-out view) inside the drawing range, whatever units it uses.
+      const reach = distance + Math.max(modelSize.x, modelSize.y, modelSize.z) * 4;
+      if (camera.far < reach || camera.near > reach / 2000) {
+        camera.far = reach;
+        camera.near = reach / 2000;
+        camera.updateProjectionMatrix();
+      }
     }
 
     function resize() {
@@ -801,6 +808,10 @@ export default function Hero3D({
         if (dressValue.current) dresser.dress(dressValue.current);
         glow = applyGlow(hero, heroMeta.current?.glow);
         // Fit (before async gear attaches, so a long staff doesn't shrink the hero): feet on the floor, centred.
+        // A skinned mesh is measured through its bones, so pose them first: a fresh clone's bone matrices are still
+        // unset, and a rig with a scaled armature (the fox and T-rex are exported at 100x) would measure 100x too big.
+        hero.updateMatrixWorld(true);
+        hero.traverse((node) => (node as THREE.SkinnedMesh).skeleton?.update());
         const bounds = new THREE.Box3().setFromObject(hero);
         const size = bounds.getSize(new THREE.Vector3());
         const center = bounds.getCenter(new THREE.Vector3());
