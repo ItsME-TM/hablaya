@@ -51,7 +51,17 @@ export function readBest(id: string): number {
  * Frame shared by every game: start screen, score / combo / timer bar while playing, and a results
  * screen with the best score (saved on this device) and +XP. Hides the tab bar while playing.
  */
-export function GameShell({ game, wordCount, children }: { game: GameInfo; wordCount: number; children: (api: GameApi) => ReactNode }) {
+export function GameShell({
+  game,
+  wordCount,
+  countLabel = "phrases",
+  children,
+}: {
+  game: GameInfo;
+  wordCount: number;
+  countLabel?: string;
+  children: (api: GameApi) => ReactNode;
+}) {
   const [phase, setPhase] = useState<"ready" | "playing" | "over">("ready");
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
@@ -230,7 +240,7 @@ export function GameShell({ game, wordCount, children }: { game: GameInfo; wordC
                 ) : (
                   "No best score yet"
                 )}
-                <span className="ml-2">· {wordCount} phrases</span>
+                <span className="ml-2">· {wordCount} {countLabel}</span>
               </p>
               <button onClick={start} className="btn-3d rounded-full bg-terra px-8 py-3 text-lg font-bold text-white">
                 Play

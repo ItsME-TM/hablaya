@@ -19,7 +19,10 @@ export type GameId =
   | "gap"
   | "builder"
   | "pairs"
-  | "dictation";
+  | "dictation"
+  | "verbs"
+  | "gender"
+  | "sounds";
 export type GameInfo = {
   id: GameId;
   emoji: string;
@@ -168,6 +171,39 @@ export const GAMES: GameInfo[] = [
     seconds: null,
     howTo: "Listen to the phrase and type exactly what you hear. Accents and punctuation don't count. Peek at the English for half points. 8 phrases per game.",
     keys: "Enter to check · Space in empty box to replay",
+  },
+  {
+    id: "verbs",
+    emoji: "🏋️",
+    title: "Verb Gym",
+    blurb: "Conjugate on the spot: present, past, used-to and future. Irregulars included!",
+    skill: "Verbs",
+    color: "var(--color-lavender)",
+    seconds: null,
+    howTo: "You get a person, a verb and a tense (nosotros · comer · Past). Type the form (comimos). A missing accent counts for half points. Miss one and Lola shows you the rule. Pick the tenses you want at the top. 10 verbs per game.",
+    keys: "Enter to check / next",
+  },
+  {
+    id: "gender",
+    emoji: "⚖️",
+    title: "El or La?",
+    blurb: "Is it el día or la día? Learn noun genders, tricky exceptions included.",
+    skill: "Grammar",
+    color: "var(--color-terra-dark)",
+    seconds: 60,
+    howTo: "A noun appears. Tap el or la. Watch out for the exceptions: el problema, la mano, el agua. Miss one and Lola tells you the rule. A miss costs 2 seconds.",
+    keys: "← el · → la",
+  },
+  {
+    id: "sounds",
+    emoji: "👂",
+    title: "Sound Pairs",
+    blurb: "Pero or perro? Papa or papá? Train your ear for the sounds that change the meaning.",
+    skill: "Pronunciation",
+    color: "var(--color-sky)",
+    seconds: null,
+    howTo: "Lola says one word of a pair. Tap the one you heard. Replay as often as you like (more than twice = fewer points). After a miss, hear both side by side. 12 sounds per game.",
+    keys: "1–4 to answer · Space to replay",
   },
 ];
 

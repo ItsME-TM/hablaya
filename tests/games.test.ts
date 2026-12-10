@@ -42,9 +42,9 @@ import {
 const RUNS = 50;
 const pool = gamePool([]).items;
 
-test("twelve games with unique ids", () => {
-  assert.equal(GAMES.length, 12);
-  assert.equal(new Set(GAMES.map((g) => g.id)).size, 12);
+test("fifteen games with unique ids", () => {
+  assert.equal(GAMES.length, 15);
+  assert.equal(new Set(GAMES.map((g) => g.id)).size, 15);
   assert.equal(gameById("rush")?.title, "Word Rush");
   assert.equal(gameById("nope"), null);
 });

@@ -10,6 +10,9 @@ import { TALK_LEVEL_NAMES, recentPerformance, type TalkLevel } from "@/lib/talkL
 import { clearTalk, loadTalk, saveTalk, type SavedTalk } from "@/lib/talkResume";
 import { Lola } from "@/components/Lola";
 import { MicFeedback } from "@/components/MicFeedback";
+import { MissionCard } from "@/components/MissionCard";
+import { MISSIONS, missionFor } from "@/data/missions";
+import { sfx } from "@/lib/sfx";
 
 type Turn = { role: "user" | "assistant"; content: string; en?: string; correction?: string | null; streaming?: boolean };
 type StreamEvent =
@@ -39,6 +42,14 @@ export default function TalkPage() {
       return next;
     });
   const [talkLevel, setTalkLevel] = useState<TalkLevel | null>(null);
+  /** Mission goals reached so far (1-based). Lola reports them cumulatively; once ticked, a goal stays ticked. */
+  const [goals, setGoals] = useState<number[]>([]);
+  const goalsRef = useRef<number[]>([]);
+  const [missionDone, setMissionDone] = useState(false);
+  function setGoalsBoth(next: number[]) {
+    goalsRef.current = next;
+    setGoals(next);
+  }
   // Talking mode: hands-free loop. Tutor speaks, then the mic opens by itself.
   const [talkMode, setTalkMode] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -163,6 +174,19 @@ export default function TalkPage() {
           if (event.t === "done") {
             final = { reply_es: event.reply_es, reply_en: event.reply_en, correction: event.correction };
             if (event.level) setTalkLevel(event.level);
+            const mission = missionFor(scenario);
+            if (mission && event.goals?.length) {
+              const merged = [...new Set([...goalsRef.current, ...event.goals])].sort((a, b) => a - b);
+              if (merged.length > goalsRef.current.length) {
+                const complete = merged.length >= mission.length;
+                if (complete) {
+                  setMissionDone(true);
+                  sfx.complete();
+                  setTimeout(() => haptic("best"), 300);
+                } else setTimeout(() => haptic("combo"), 300);
+                setGoalsBoth(merged);
+              }
+            }
             // The server is only saving now: don't wait for it. Read out the rest in the background
             // (cancelling would close the request before the save is done).
             void (async () => {
@@ -195,7 +219,7 @@ export default function TalkPage() {
 
       const finalTurns: Turn[] = [...nextTurns, { role: "assistant", content: final.reply_es, en: final.reply_en, correction: final.correction }];
       setTurns(finalTurns);
-      saveTalk({ conversationId: conv, scenarioId: scenario, turns: finalTurns });
+      saveTalk({ conversationId: conv, scenarioId: scenario, turns: finalTurns, goals: goalsRef.current });
       setBusy(false);
 
       if (spokeAnything) await lastSpoken;
@@ -219,6 +243,8 @@ export default function TalkPage() {
     conversationId.current = saved.conversationId;
     setScenarioId(saved.scenarioId);
     setTurns(saved.turns);
+    setGoalsBoth(saved.goals ?? []);
+    setMissionDone(false);
     setTalkLevel(null);
     setError(null);
     setResume(null);
@@ -233,6 +259,8 @@ export default function TalkPage() {
     conversationId.current = crypto.randomUUID();
     setScenarioId(id);
     setTurns([]);
+    setGoalsBoth([]);
+    setMissionDone(false);
     setTalkLevel(null);
     send("", [], id);
   }
@@ -291,6 +319,11 @@ export default function TalkPage() {
                       {s.emoji}
                     </span>
                     <span className="text-sm font-semibold leading-snug">{s.title}</span>
+                    {MISSIONS[s.id] && (
+                      <span className="mt-auto self-start rounded-full bg-lavender/15 px-2 py-0.5 text-xs font-semibold text-lavender">
+                        🎯 Mission · {MISSIONS[s.id].length} goals
+                      </span>
+                    )}
                   </button>
                 </li>
               ))}
@@ -326,6 +359,10 @@ export default function TalkPage() {
           {showEn ? "Hide EN" : "Show EN"}
         </button>
       </header>
+
+      {missionFor(scenarioId) && (
+        <MissionCard goals={missionFor(scenarioId)!} done={goals} celebrate={missionDone} onCelebrated={() => setMissionDone(false)} />
+      )}
 
       {mode !== "none" && (
         <button
