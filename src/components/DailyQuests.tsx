@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { supabaseClient } from "@/lib/supabase/lazy";
 import { localDay } from "@/lib/progress";
 import { allQuestsDone, questProgress, questStatsFrom, questsFor, type QuestStats } from "@/lib/daily";
 import { QUEST_CHEST_GEMS } from "@/lib/rewards";
@@ -35,24 +35,30 @@ export function DailyQuests({ chestReady = false }: { chestReady?: boolean }) {
   const quests = questsFor(day);
 
   useEffect(() => {
-    const supabase = createClient();
-    const since = localMidnight().toISOString();
-    Promise.all([
-      supabase.from("daily_activity").select("xp, seconds, lessons").eq("day", day).maybeSingle(),
-      supabase.from("sessions").select("kind").gte("started_at", since),
-      supabase.from("conversations").select("*", { count: "exact", head: true }).gte("updated_at", since),
-    ]).then(([{ data: activity }, { data: sessions }, { count: talks }]) => {
-      setStats(questStatsFrom({ activity, sessionKinds: (sessions ?? []).map((s) => s.kind as string), talks: talks ?? 0 }));
+    let cancelled = false;
+    supabaseClient().then((supabase) => {
+      if (cancelled) return;
+      const since = localMidnight().toISOString();
+      Promise.all([
+        supabase.from("daily_activity").select("xp, seconds, lessons").eq("day", day).maybeSingle(),
+        supabase.from("sessions").select("kind").gte("started_at", since),
+        supabase.from("conversations").select("*", { count: "exact", head: true }).gte("updated_at", since),
+      ]).then(([{ data: activity }, { data: sessions }, { count: talks }]) => {
+        setStats(questStatsFrom({ activity, sessionKinds: (sessions ?? []).map((s) => s.kind as string), talks: talks ?? 0 }));
+      });
+      if (chestReady) {
+        supabase
+          .from("reward_claims")
+          .select("claim_key")
+          .eq("kind", "quest_chest")
+          .eq("claim_key", day)
+          .maybeSingle()
+          .then(({ data, error }) => setChest(error ? "unknown" : data ? "opened" : "closed"));
+      }
     });
-    if (chestReady) {
-      supabase
-        .from("reward_claims")
-        .select("claim_key")
-        .eq("kind", "quest_chest")
-        .eq("claim_key", day)
-        .maybeSingle()
-        .then(({ data, error }) => setChest(error ? "unknown" : data ? "opened" : "closed"));
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [day, chestReady]);
 
   const allDone = !!stats && allQuestsDone(quests, stats);

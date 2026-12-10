@@ -1,8 +1,10 @@
 "use client";
 import dynamic from "next/dynamic";
+import { preload } from "react-dom";
 import type { ReactNode } from "react";
 import type { HeroCapabilities, HeroDress } from "@/components/heroDressing";
 import type { HeroMood, HeroReaction } from "@/components/Hero3D";
+import { SHARED_ANIMATION_FILES, heroModel } from "@/data/heroes";
 
 /** three.js only downloads on pages that show a hero, and only in the browser. */
 const Hero3D = dynamic(() => import("@/components/Hero3D"), {
@@ -43,6 +45,14 @@ export function HeroStage({
   fallback?: ReactNode;
   className?: string;
 }) {
+  // Start downloading the model (and, for heroes, the clip pack it needs first) with the page itself, instead of
+  // after three.js has loaded and the view has mounted. A small decorative buddy waits behind the page's own content.
+  const model = heroModel(heroId);
+  if (model) {
+    const options = { as: "fetch", crossOrigin: "anonymous", fetchPriority: interactive === false ? "low" : "auto" } as const;
+    preload(model.file, options);
+    if (!model.creature && SHARED_ANIMATION_FILES[0]) preload(SHARED_ANIMATION_FILES[0], options);
+  }
   return (
     <div style={{ height }} className={`w-full ${className ?? ""}`}>
       <Hero3D

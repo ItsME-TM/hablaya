@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { supabaseClient } from "@/lib/supabase/lazy";
 import { DAILY_GOALS } from "@/lib/progress";
 import { unlockSpeech } from "@/lib/speech";
 import { sfx } from "@/lib/sfx";
@@ -41,7 +41,7 @@ export function Onboarding({ firstLessonSlug }: { firstLessonSlug: string }) {
   async function finish(start: "new" | "placement") {
     unlockSpeech(); // the first lesson speaks straight away
     setSaving(true);
-    const supabase = createClient();
+    const supabase = await supabaseClient();
     const { data } = await supabase.auth.getUser();
     if (!data.user) {
       router.push("/login");

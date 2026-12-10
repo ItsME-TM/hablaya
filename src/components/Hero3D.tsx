@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { SHARED_ANIMATION_FILES, heroGrowth, heroModel, type HeroGlow } from "@/data/heroes";
 import { createDresser, type HeroCapabilities, type HeroDress } from "@/components/heroDressing";
@@ -29,8 +30,9 @@ import { creatureSfx } from "@/lib/sfx";
  * - Drag sideways to turn it; it drifts back to face you (heroes also sway a little; creatures keep still and let
  *   their own bodies move).
  * - `dress` (gear, wings/back, colours, hat / cape) is applied live, so changing it never reloads the model.
- * - Drawing stops while the box is off screen or the tab is hidden, drops to ~30 fps while nothing much happens,
- *   and everything is freed on unmount.
+ * - Drawing stops while the box is off screen or the tab is hidden, is capped at 60 fps (120 Hz phones would
+ *   otherwise draw twice as often for no visible gain), drops to 30 fps while nothing much happens, and everything
+ *   is freed on unmount.
  */
 
 type Status = "loading" | "ready" | "missing";
@@ -92,11 +94,17 @@ const PARTICLE_SETTLE_SECONDS = 3;
 const MAX_LIVE_VIEWS = 4;
 /** Boxes this short (or slow devices) draw at a lower pixel ratio: the detail can't be seen anyway. */
 const SMALL_BOX = 160;
+/** Shortest time between two drawn frames (ms): 60 fps while something happens, 30 fps while calm. */
+const ACTIVE_FRAME_MS = 1000 / 60;
+const CALM_FRAME_MS = 1000 / 30;
+/** Display refresh jitter allowed for, so a 60 Hz screen still draws every frame while active. */
+const FRAME_SLACK_MS = 3;
 
 const draco = new DRACOLoader();
 draco.setDecoderPath("/draco/");
 const loader = new GLTFLoader();
-loader.setDRACOLoader(draco);
+loader.setDRACOLoader(draco); // the rigged creatures
+loader.setMeshoptDecoder(MeshoptDecoder); // heroes, gear and clip packs (packed by scripts/optimize-models.mjs)
 
 /** Each model file is fetched and parsed once per page; every view clones it. */
 const modelCache = new Map<string, Promise<GLTF>>();
@@ -338,7 +346,7 @@ export default function Hero3D({
     let nextFidgetAt = 0;
     let fireGlow = 0;
     let lastEmitAt = -Infinity;
-    let skipFrame = false;
+    let lastDrawAt = -Infinity;
     const isSleepy = mood === "sleepy";
     let celebrateAt = mood === "celebrate" ? CELEBRATE_DELAY : -1;
 
@@ -384,6 +392,13 @@ export default function Hero3D({
       const lookY = modelSize.y * (0.5 + (cameraZoom - 1) * 0.5);
       camera.position.set(0, lookY + modelSize.y * 0.05, distance + modelSize.z / 2);
       camera.lookAt(0, lookY, 0);
+      // Keep the whole model (and a flight's zoomed-out view) inside the drawing range, whatever units it uses.
+      const reach = distance + Math.max(modelSize.x, modelSize.y, modelSize.z) * 4;
+      if (camera.far < reach || camera.near > reach / 2000) {
+        camera.far = reach;
+        camera.near = reach / 2000;
+        camera.updateProjectionMatrix();
+      }
     }
 
     function resize() {
@@ -583,16 +598,15 @@ export default function Hero3D({
       headBone.quaternion.premultiply(parentTurn).premultiply(lookTurn).premultiply(parentTurn.invert());
     }
 
-    /** Nothing much is moving: draw every other frame. */
+    /** Nothing much is moving: draw at the calm frame rate. */
     function isCalm(): boolean {
       return showTime < 0 && !dragging && creatureCheer === 0 && creatureDroop === 0 && fireGlow < 0.01 && elapsed - lastEmitAt > PARTICLE_SETTLE_SECONDS;
     }
 
-    function frame() {
-      if (isCalm()) {
-        skipFrame = !skipFrame;
-        if (skipFrame) return; // the clock keeps counting, so the next frame catches up smoothly
-      }
+    function frame(now: number) {
+      // Skipped frames don't touch the clock, so the next drawn frame catches up smoothly.
+      if (now - lastDrawAt < (isCalm() ? CALM_FRAME_MS : ACTIVE_FRAME_MS) - FRAME_SLACK_MS) return;
+      lastDrawAt = now;
       const delta = Math.min(clock.getDelta(), 0.1);
       elapsed += delta;
       if (headLooked && headBone) {
@@ -794,6 +808,10 @@ export default function Hero3D({
         if (dressValue.current) dresser.dress(dressValue.current);
         glow = applyGlow(hero, heroMeta.current?.glow);
         // Fit (before async gear attaches, so a long staff doesn't shrink the hero): feet on the floor, centred.
+        // A skinned mesh is measured through its bones, so pose them first: a fresh clone's bone matrices are still
+        // unset, and a rig with a scaled armature (the fox and T-rex are exported at 100x) would measure 100x too big.
+        hero.updateMatrixWorld(true);
+        hero.traverse((node) => (node as THREE.SkinnedMesh).skeleton?.update());
         const bounds = new THREE.Box3().setFromObject(hero);
         const size = bounds.getSize(new THREE.Vector3());
         const center = bounds.getCenter(new THREE.Vector3());

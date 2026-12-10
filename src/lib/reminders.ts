@@ -1,5 +1,5 @@
 "use client";
-import { createClient } from "@/lib/supabase/client";
+import { supabaseClient } from "@/lib/supabase/lazy";
 import { isIosStandalone } from "@/lib/speech";
 import { DEFAULT_REMINDER_HOUR } from "@/lib/reminderSchedule";
 
@@ -31,7 +31,7 @@ export async function currentReminderHour(): Promise<number | null> {
   const registration = await workerRegistration();
   const subscription = await registration?.pushManager.getSubscription();
   if (!subscription) return null;
-  const { data } = await createClient()
+  const { data } = await (await supabaseClient())
     .from("push_subscriptions")
     .select("reminder_hour")
     .eq("endpoint", subscription.endpoint)
@@ -52,7 +52,7 @@ export async function enableReminders(hour = DEFAULT_REMINDER_HOUR): Promise<str
   const json = subscription.toJSON();
   if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) return "This browser gave an incomplete subscription.";
 
-  const supabase = createClient();
+  const supabase = await supabaseClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return "Sign in first.";
   const { error } = await supabase.from("push_subscriptions").upsert({
@@ -70,7 +70,7 @@ export async function disableReminders(): Promise<void> {
   const registration = await workerRegistration();
   const subscription = await registration?.pushManager.getSubscription();
   if (!subscription) return;
-  await createClient().from("push_subscriptions").delete().eq("endpoint", subscription.endpoint);
+  await (await supabaseClient()).from("push_subscriptions").delete().eq("endpoint", subscription.endpoint);
   await subscription.unsubscribe();
 }
 
