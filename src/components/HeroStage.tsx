@@ -2,6 +2,7 @@
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import type { HeroCapabilities, HeroDress } from "@/components/heroDressing";
+import type { HeroMood, HeroReaction } from "@/components/Hero3D";
 
 /** three.js only downloads on pages that show a hero, and only in the browser. */
 const Hero3D = dynamic(() => import("@/components/Hero3D"), {
@@ -15,6 +16,11 @@ export function HeroStage({
   height = 280,
   cheerKey,
   showKey,
+  reaction,
+  reactionKey,
+  mood,
+  level,
+  interactive,
   dress,
   onCapabilities,
   fallback,
@@ -26,13 +32,33 @@ export function HeroStage({
   cheerKey?: number;
   /** Change to play the hero's showcase performance (see src/data/heroShowcase.ts). */
   showKey?: number;
+  /** React to something (e.g. a right / wrong answer) each time `reactionKey` changes. */
+  reaction?: HeroReaction;
+  reactionKey?: number;
+  mood?: HeroMood;
+  /** The learner's level: the pet grows with it. */
+  level?: number;
+  interactive?: boolean;
   onCapabilities?: (caps: HeroCapabilities) => void;
   fallback?: ReactNode;
   className?: string;
 }) {
   return (
     <div style={{ height }} className={`w-full ${className ?? ""}`}>
-      <Hero3D heroId={heroId} height={height} cheerKey={cheerKey} showKey={showKey} dress={dress} onCapabilities={onCapabilities} fallback={fallback} />
+      <Hero3D
+        heroId={heroId}
+        height={height}
+        cheerKey={cheerKey}
+        showKey={showKey}
+        reaction={reaction}
+        reactionKey={reactionKey}
+        mood={mood}
+        level={level}
+        interactive={interactive}
+        dress={dress}
+        onCapabilities={onCapabilities}
+        fallback={fallback}
+      />
     </div>
   );
 }

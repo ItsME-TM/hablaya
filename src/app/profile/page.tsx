@@ -3,10 +3,10 @@ import { Avatar } from "@/components/Avatar";
 import { loadMyLook } from "@/lib/avatarServer";
 import { getUser } from "@/lib/supabase/server";
 import { shownBadges } from "@/lib/badges";
-import { levelInfo, longestStreak, streakFrom, todayRef, weeklyXp } from "@/lib/progress";
+import { levelInfo, longestStreak, petMood, streakFrom, todayRef, weeklyXp } from "@/lib/progress";
 import { isMonthlyBadge, leagueTier, monthLabel } from "@/lib/rewards";
 import { WeeklyXpChart } from "@/components/WeeklyXpChart";
-import { HeroStage } from "@/components/HeroStage";
+import { PetCard } from "@/components/PetCard";
 import { cosmeticById } from "@/lib/avatar";
 import { CopyCode } from "@/components/CopyCode";
 
@@ -14,6 +14,8 @@ export const dynamic = "force-dynamic";
 
 /** Height of the 3D hero on Profile (px). */
 const HERO_HEIGHT = 260;
+/** Same default as Home when the profile has no goal saved yet. */
+const DEFAULT_DAILY_GOAL = 30;
 /** Weeks of XP in the chart. */
 const CHART_WEEKS = 12;
 /** League weeks listed. */
@@ -23,7 +25,7 @@ const LEAGUE_HISTORY_WEEKS = 8;
 export default async function ProfilePage() {
   const { supabase, user } = await getUser();
   const [profile, activity, learned, lessons, legendary, badges, leagues, friendCode, myLook] = await Promise.all([
-    supabase.from("profiles").select("display_name, xp, created_at").maybeSingle(),
+    supabase.from("profiles").select("display_name, xp, created_at, daily_goal_xp").maybeSingle(),
     supabase.from("daily_activity").select("day, xp, frozen").order("day"),
     supabase.from("user_words").select("*", { count: "exact", head: true }).gte("times_correct", 1),
     supabase.from("lesson_progress").select("lesson_slug, crowns").gt("crowns", 0).not("lesson_slug", "like", "story:%"),
@@ -90,29 +92,23 @@ export default async function ProfilePage() {
         </div>
       </section>
 
-      {/* The learner's 3D hero (three.js loads only here and in the wardrobe). Without a model file: the 2D avatar. */}
-      <section className="card anim-rise relative mt-4 overflow-hidden">
-        <div className="absolute inset-0 opacity-40" style={{ background: "radial-gradient(circle at 50% 70%, var(--color-saffron), transparent 65%)" }} />
-        <HeroStage
-          heroId={myLook.hero}
-          height={HERO_HEIGHT}
-          dress={{
-            gearRight: myLook.gearRight,
-            gearLeft: myLook.gearLeft,
-            back: myLook.back,
-            tint: myLook.tint,
-            headgear: myLook.headgear,
-            cape: myLook.cape,
-          }}
-          fallback={<Avatar look={myLook} size={150} label={`${name}'s avatar`} effect />}
-        />
-        <p className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-xs font-semibold text-muted">
-          {cosmeticById(myLook.hero)?.title ?? "Hero"} · drag to turn, tap to cheer ·{" "}
-          <Link href="/avatar" className="pointer-events-auto font-bold text-terra">
-            change
-          </Link>
-        </p>
-      </section>
+      {/* The learner's 3D pet with today's mood (three.js loads only where a pet is shown). Without a model: 2D avatar. */}
+      <PetCard
+        heroId={myLook.hero}
+        level={lvl.level}
+        mood={petMood(rows.find((row) => row.day === today)?.xp ?? 0, profile.data?.daily_goal_xp ?? DEFAULT_DAILY_GOAL)}
+        height={HERO_HEIGHT}
+        title={cosmeticById(myLook.hero)?.title ?? "Hero"}
+        dress={{
+          gearRight: myLook.gearRight,
+          gearLeft: myLook.gearLeft,
+          back: myLook.back,
+          tint: myLook.tint,
+          headgear: myLook.headgear,
+          cape: myLook.cape,
+        }}
+        fallback={<Avatar look={myLook} size={150} label={`${name}'s avatar`} effect />}
+      />
 
       <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stats.map((s, i) => (

@@ -1,37 +1,48 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
-import { SHARED_ANIMATION_FILES, heroModel, type HeroGlow } from "@/data/heroes";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+import { SHARED_ANIMATION_FILES, heroGrowth, heroModel, type HeroGlow } from "@/data/heroes";
 import { createDresser, type HeroCapabilities, type HeroDress } from "@/components/heroDressing";
 import { createParticles } from "@/components/heroParticles";
 import { buildCreatureClips } from "@/components/creatureClips";
-import { creatureMoves } from "@/data/creatureMoves";
+import { buildHumanoidClips } from "@/components/humanoidClips";
+import { FIDGET_MOVES, REACTION_MOVES, SLEEP_MOVE, creatureMoves } from "@/data/creatureMoves";
+import { humanoidMoves } from "@/data/humanoidMoves";
 import { DEFAULT_ANCHORS, REST_POSE, heroShowcase, resolveKeys, showPoseAt, type HeroShowcase } from "@/data/heroShowcase";
+import { creatureSfx } from "@/lib/sfx";
 
 /*
  * One 3D hero, drawn with plain three.js (no React renderer). Loaded only in the browser through HeroStage
  * (next/dynamic), so three.js never weighs down other pages.
- * - The model is fitted to the box automatically, whatever size it was made at.
+ * - The model is fitted to the box automatically, whatever size it was made at. Each model file is loaded once per
+ *   page and cloned for every view, so reopening a hero is instant.
  * - It plays an "idle" clip if it has one (or one from SHARED_ANIMATION_FILES); tapping plays a happy clip.
  * - Rigged creatures (dragons, phoenix, griffin, kitsune) get body clips built from src/data/creatureMoves.ts: they
- *   breathe and look around, and tapping one plays its showcase, e.g. the dragon stands up, breathes fire, sits down.
- * - Static creatures breathe or gently hover; tapping one plays its showcase (below).
- * - Changing `showKey` plays the hero's own "It's yours!" performance (src/data/heroShowcase.ts): a dragon takes
- *   flight and breathes fire, a phoenix is reborn in flames, a skeleton falls apart and rebuilds itself...
+ *   breathe, look around, fidget now and then (yawn, shake, stretch), and tapping one plays its showcase.
+ * - `reaction` + `reactionKey` make it react (a happy hop, a sad sigh), e.g. to right and wrong answers in a lesson.
+ * - `mood` "sleepy" curls it up asleep; "celebrate" plays its showcase once it appears.
+ * - `level` sets how grown-up it looks (see heroGrowth). Its head follows the mouse / your finger.
+ * - Changing `showKey` plays the hero's own performance (src/data/heroShowcase.ts), with firelight and sounds.
  * - Drag sideways to turn it; it drifts back to face you (heroes also sway a little; creatures keep still and let
  *   their own bodies move).
  * - `dress` (gear, wings/back, colours, hat / cape) is applied live, so changing it never reloads the model.
- * - Drawing stops while the box is off screen or the tab is hidden, and everything is freed on unmount.
+ * - Drawing stops while the box is off screen or the tab is hidden, drops to ~30 fps while nothing much happens,
+ *   and everything is freed on unmount.
  */
 
 type Status = "loading" | "ready" | "missing";
+export type HeroReaction = "happy" | "sad";
+export type HeroMood = "calm" | "sleepy" | "celebrate";
 
 /** Clip names to look for (the packs name them differently). */
 const IDLE_CLIPS = [/^idle_a$/i, /^flying_idle$/i, /_idle$/i, /^idle$/i, /idle/i];
 /** Tap reactions, best first (KayKit: Jump_Full_Short / Interact, Quaternius: Hello / Dance / Jump / Yes). */
 const HAPPY_CLIPS = [/cheer/i, /wave/i, /^hello$/i, /^yes$/i, /dance/i, /victory/i, /jump_full_short/i, /interact/i, /jump/i];
+/** Sad reactions (KayKit: Hit_A, Quaternius: No). */
+const SAD_CLIPS = [/^sad/i, /^no$/i, /hit_a/i, /hit/i];
 
 /** The first clip matching the earliest pattern in the list. */
 function pickClip(clips: THREE.AnimationClip[], patterns: RegExp[]): THREE.AnimationClip | undefined {
@@ -51,39 +62,84 @@ const RETURN_SPEED = 2.5;
 const TAP_SLOP = 6;
 /** Gentle side-to-side turn when nobody is touching it. */
 const IDLE_SWAY = 0.35;
-/** Procedural cheer duration (seconds) for models without a happy animation clip. */
+/** Procedural cheer / droop duration (seconds) for models without a matching animation clip. */
 const CREATURE_CHEER_SECONDS = 0.65;
+const CREATURE_DROOP_SECONDS = 1.1;
 /** Wing-beat speed (radians per second) and size (fraction of the model's height) while a showcase flies. */
 const FLUTTER_SPEED = 28;
 const FLUTTER_SIZE = 0.025;
 /** Ground-shake size (fraction of the model's height). */
 const SHAKE_SIZE = 0.012;
-/** Cross-fade between showcase clips (s). */
+/** Cross-fade between clips (s). */
 const CLIP_FADE = 0.2;
+/** Seconds between random fidgets (a random time in this range). */
+const FIDGET_MIN_GAP = 10;
+const FIDGET_MAX_GAP = 20;
+/** How far the head turns toward the pointer (radians) and how quickly it follows. */
+const LOOK_TURN = 0.5;
+const LOOK_PITCH = 0.3;
+const LOOK_SPEED = 5;
+/** After a touch, the head keeps looking at that spot this long (s). */
+const TOUCH_LOOK_SECONDS = 1.5;
+/** A celebrating hero starts its show this long after it appears (s). */
+const CELEBRATE_DELAY = 0.8;
+/** Effects that light the hero up orange, and how fast that light fades (per second). */
+const FIRE_FX = new Set(["fire", "fireball", "flameColumn"]);
+const FIRELIGHT_FADE = 5;
+/** Seconds after the last particle before the hero counts as calm (particles live up to ~3 s). */
+const PARTICLE_SETTLE_SECONDS = 3;
+/** Most 3D views alive at once per page (browsers allow only ~16 WebGL contexts); extra views show `fallback`. */
+const MAX_LIVE_VIEWS = 4;
+/** Boxes this short (or slow devices) draw at a lower pixel ratio: the detail can't be seen anyway. */
+const SMALL_BOX = 160;
 
 const draco = new DRACOLoader();
 draco.setDecoderPath("/draco/");
 const loader = new GLTFLoader();
 loader.setDRACOLoader(draco);
-let sharedClips: Promise<THREE.AnimationClip[]> | null = null;
 
-/** The shared animation clips, loaded once per page (a missing file adds nothing). */
-function loadSharedClips(): Promise<THREE.AnimationClip[]> {
-  if (!sharedClips) {
-    sharedClips = Promise.all(
-      SHARED_ANIMATION_FILES.map((file) =>
-        loader.loadAsync(file).then(
-          (gltf) => gltf.animations,
-          () => [],
-        ),
-      ),
-    ).then((lists) => lists.flat());
+/** Each model file is fetched and parsed once per page; every view clones it. */
+const modelCache = new Map<string, Promise<GLTF>>();
+function loadModel(file: string): Promise<GLTF> {
+  let model = modelCache.get(file);
+  if (!model) {
+    model = loader.loadAsync(file);
+    model.catch(() => modelCache.delete(file)); // a failed download can be retried later
+    modelCache.set(file, model);
   }
-  return sharedClips;
+  return model;
+}
+/** Built body clips per hero (they only depend on its bone names and rest pose). */
+const bodyClipCache = new Map<string, THREE.AnimationClip[]>();
+
+/** The shared animation clips: the first pack (idles, hits) before showing, the rest in the background. */
+let firstClips: Promise<THREE.AnimationClip[]> | null = null;
+let otherClips: Promise<THREE.AnimationClip[]> | null = null;
+function clipsFrom(file: string): Promise<THREE.AnimationClip[]> {
+  return loadModel(file).then(
+    (gltf) => gltf.animations,
+    () => [],
+  );
+}
+function loadSharedClips() {
+  if (!firstClips || !otherClips) {
+    const [first, ...others] = SHARED_ANIMATION_FILES;
+    firstClips = first ? clipsFrom(first) : Promise.resolve([]);
+    otherClips = Promise.all(others.map(clipsFrom)).then((lists) => lists.flat());
+  }
+  return { first: firstClips, others: otherClips };
+}
+
+let liveViews = 0;
+
+/** Weaker devices (few cores or little memory) get a lighter pixel ratio. */
+function isLowEndDevice(): boolean {
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return (navigator.hardwareConcurrency ?? 8) <= 4 || (memory !== undefined && memory <= 4);
 }
 
 /** A soft round shadow under the hero (a gradient on a flat square). */
-function makeShadow(width: number): THREE.Mesh {
+function makeShadow(width: number): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 64;
   const context = canvas.getContext("2d")!;
@@ -106,13 +162,14 @@ function makeShadow(width: number): THREE.Mesh {
 function applyGlow(hero: THREE.Object3D, look: HeroGlow | undefined) {
   if (!look) return null;
   const materials: THREE.MeshStandardMaterial[] = [];
+  const only = look.materials ? new RegExp(look.materials, "i") : null;
   hero.traverse((node) => {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
     for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       const standard = material as THREE.MeshStandardMaterial;
       if (!standard.isMeshStandardMaterial) continue;
-      if (look.materials && !new RegExp(look.materials, "i").test(standard.name)) continue;
+      if (only && !only.test(standard.name)) continue;
       standard.emissive = new THREE.Color(look.color);
       standard.emissiveMap = look.fromTexture ? standard.map : null;
       if (look.roughness !== undefined) standard.roughness = look.roughness;
@@ -124,7 +181,21 @@ function applyGlow(hero: THREE.Object3D, look: HeroGlow | undefined) {
   return { materials, strength: look.strength, pulse: look.pulse ?? 0 };
 }
 
-/** Frees the GPU memory of everything in a scene. */
+/** A view's own copy of a cached model: shared meshes and textures, its own skeleton and materials. */
+function cloneModel(gltf: GLTF): THREE.Object3D {
+  const hero = cloneSkinned(gltf.scene);
+  hero.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map((material) => material.clone()) : mesh.material.clone();
+  });
+  return hero;
+}
+
+/**
+ * Frees the GPU memory of everything in a scene. The cached model keeps its data in memory, so a later view simply
+ * uploads it again.
+ */
 function disposeScene(scene: THREE.Object3D) {
   scene.traverse((node) => {
     const mesh = node as THREE.Mesh;
@@ -146,6 +217,11 @@ export default function Hero3D({
   height = 280,
   cheerKey = 0,
   showKey = 0,
+  reaction,
+  reactionKey = 0,
+  mood = "calm",
+  level,
+  interactive = true,
   dress,
   onCapabilities,
   fallback,
@@ -159,15 +235,25 @@ export default function Hero3D({
   cheerKey?: number;
   /** Change this number to play the hero's showcase performance (e.g. right after buying it). */
   showKey?: number;
+  /** How to react when `reactionKey` changes (e.g. to a right or wrong answer). */
+  reaction?: HeroReaction;
+  reactionKey?: number;
+  /** "sleepy": curled up asleep. "celebrate": plays its showcase once it appears. */
+  mood?: HeroMood;
+  /** The learner's level: young pets are drawn a little smaller and grow (see heroGrowth). */
+  level?: number;
+  /** False for a small decorative buddy: no dragging, tapping or head-following. */
+  interactive?: boolean;
   /** Reports which customization slots the loaded 3D rig supports. */
   onCapabilities?: (caps: HeroCapabilities) => void;
-  /** Shown when the hero's model file isn't there. */
+  /** Shown when the hero's model file isn't there (or too many 3D views are open). */
   fallback?: ReactNode;
   className?: string;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const cheerRef = useRef<() => void>(() => {});
   const showRef = useRef<() => void>(() => {});
+  const reactRef = useRef<(how: HeroReaction) => void>(() => {});
   const showcaseRef = useRef<HeroShowcase | undefined>(undefined);
   showcaseRef.current = heroShowcase(heroId);
   /** Applies a dress to the loaded hero (a no-op until it has loaded). */
@@ -176,6 +262,8 @@ export default function Hero3D({
   dressValue.current = dress;
   const capabilitiesRef = useRef(onCapabilities);
   capabilitiesRef.current = onCapabilities;
+  const reactionRef = useRef(reaction);
+  reactionRef.current = reaction;
   const [status, setStatus] = useState<Status>("loading");
   const meta = heroModel(heroId);
   const heroMeta = useRef(meta);
@@ -183,6 +271,7 @@ export default function Hero3D({
   const file = meta?.file;
   const isCreature = Boolean(meta?.creature);
   const isHover = Boolean(meta?.hover);
+  const growth = heroGrowth(level);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -190,15 +279,23 @@ export default function Hero3D({
       setStatus("missing");
       return;
     }
+    if (liveViews >= MAX_LIVE_VIEWS) {
+      setStatus("missing");
+      return;
+    }
+    liveViews += 1;
     setStatus("loading");
     let cancelled = false;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const heroKey = heroMeta.current?.id ?? "";
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const maxPixelRatio = height <= SMALL_BOX || isLowEndDevice() ? 1.5 : 2;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.touchAction = "pan-y"; // vertical swipes still scroll the page
     renderer.domElement.className = "block h-full w-full";
+    if (!interactive) renderer.domElement.style.pointerEvents = "none";
     box.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -206,27 +303,51 @@ export default function Hero3D({
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
     sun.position.set(3, 5, 4);
     scene.add(sun);
+    // Always in the scene (lights added later would make every material recompile): dark until fire flares.
+    const fireLight = new THREE.PointLight(0xff7a2a, 0, 0, 2);
+    scene.add(fireLight);
     const camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 200);
     const particles = createParticles(scene);
     const drawingSize = new THREE.Vector2();
 
     const clock = new THREE.Clock();
     let mixer: THREE.AnimationMixer | null = null;
-    let idleAction: THREE.AnimationAction | null = null;
-    let happyAction: THREE.AnimationAction | null = null;
+    /** The looping clip it falls back to (idle, or sleep when sleepy). */
+    let baseAction: THREE.AnimationAction | null = null;
+    /** A one-off clip playing on top (a reaction, a fidget, a tap cheer). */
+    let onceAction: THREE.AnimationAction | null = null;
+    let happyClip: THREE.AnimationClip | undefined;
     let model: THREE.Object3D | null = null;
+    let hero: THREE.Object3D | null = null;
+    let shadow: ReturnType<typeof makeShadow> | null = null;
+    let headBone: THREE.Object3D | null = null;
+    /**
+     * The head's pose before the pointer turn was added. The mixer only rewrites a bone when its animated value
+     * changes, so without putting this back first the turn would pile up frame after frame and spin the head round.
+     */
+    const headBeforeLook = new THREE.Quaternion();
+    let headLooked = false;
     let dresser: ReturnType<typeof createDresser> | null = null;
     let glow: { materials: THREE.MeshStandardMaterial[]; strength: number; pulse: number } | null = null;
     let modelSize: THREE.Vector3 | null = null;
     let elapsed = 0;
     let creatureCheer = 0;
+    let creatureDroop = 0;
     let allClips: THREE.AnimationClip[] = [];
+    let fidgetClips: THREE.AnimationClip[] = [];
+    let nextFidgetAt = 0;
+    let fireGlow = 0;
+    let lastEmitAt = -Infinity;
+    let skipFrame = false;
+    const isSleepy = mood === "sleepy";
+    let celebrateAt = mood === "celebrate" ? CELEBRATE_DELAY : -1;
 
     // Showcase state: time into the show (< 0 = not playing), its eased key frames, and the clip playing now.
     let show: HeroShowcase | undefined;
     let showFrames: ReturnType<typeof resolveKeys> = [];
     let showTime = -1;
     let showPending = false;
+    let showSound = false;
     let showAction: THREE.AnimationAction | null = null;
     let cameraZoom = 1;
     const pose = { ...REST_POSE };
@@ -236,8 +357,20 @@ export default function Hero3D({
     const anchorOffset = new THREE.Vector3();
     /** Anchors pinned to a bone ({ bone, at }): the rest offset from the bone, and the bone's rest turn (inverted). */
     const pinnedAnchors = new Map<string, { bone: THREE.Object3D; offset: THREE.Vector3; restInverse: THREE.Quaternion }>();
+    /** Bones found by name for string anchors (looked up once, not every frame). */
+    const anchorBones = new Map<string, THREE.Object3D | null>();
 
-    // Dragging state (kept in plain variables: no allocations in the frame loop).
+    // Head-following state (plain numbers and reused objects: no allocations in the frame loop).
+    let lookYawTarget = 0;
+    let lookPitchTarget = 0;
+    let lookYaw = 0;
+    let lookPitch = 0;
+    let touchLookUntil = -1;
+    const lookEuler = new THREE.Euler(0, 0, 0, "YXZ");
+    const lookTurn = new THREE.Quaternion();
+    const parentTurn = new THREE.Quaternion();
+
+    // Dragging state.
     let dragging = false;
     let dragStartX = 0;
     let lastX = 0;
@@ -265,11 +398,11 @@ export default function Hero3D({
     }
 
     /** Records where each bone-pinned anchor sits on its bone, while the model is still in its rest pose. */
-    function pinAnchors(hero: THREE.Object3D, pivot: THREE.Object3D, size: THREE.Vector3) {
+    function pinAnchors(target: THREE.Object3D, pivot: THREE.Object3D, size: THREE.Vector3) {
       pivot.updateMatrixWorld(true);
       for (const [name, anchor] of Object.entries(showcaseRef.current?.anchors ?? {})) {
         if (typeof anchor === "string" || Array.isArray(anchor)) continue;
-        const bone = hero.getObjectByName(anchor.bone);
+        const bone = target.getObjectByName(anchor.bone);
         if (!bone) continue;
         const point = pivot.localToWorld(new THREE.Vector3(anchor.at[0] * size.x, anchor.at[1] * size.y, anchor.at[2] * size.z));
         const offset = point.sub(bone.getWorldPosition(new THREE.Vector3()));
@@ -299,7 +432,8 @@ export default function Hero3D({
       }
       const anchor = show?.anchors?.[name] ?? DEFAULT_ANCHORS[name] ?? DEFAULT_ANCHORS.center;
       if (typeof anchor === "string") {
-        const bone = model.getObjectByName(anchor);
+        if (!anchorBones.has(anchor)) anchorBones.set(anchor, model.getObjectByName(anchor) ?? null);
+        const bone = anchorBones.get(anchor);
         if (bone) {
           bone.getWorldPosition(out);
           return false;
@@ -311,10 +445,29 @@ export default function Hero3D({
       return false;
     }
 
-    /** Starts the hero's showcase (or waits for the model to load first). */
-    function startShow() {
+    /** Plays a clip once over the looping one, then eases back to it. */
+    function playOnce(clip: THREE.AnimationClip) {
+      if (!mixer) return;
+      const action = mixer.clipAction(clip);
+      const previous = onceAction ?? baseAction;
+      action.reset().setLoop(THREE.LoopOnce, 1).setEffectiveWeight(1);
+      action.clampWhenFinished = true;
+      action.play();
+      if (previous && previous !== action) previous.crossFadeTo(action, CLIP_FADE, false);
+      onceAction = action;
+    }
+
+    function backToBase(from: THREE.AnimationAction, fade: number) {
+      if (!baseAction || from === baseAction) return;
+      baseAction.reset().setEffectiveWeight(1).play();
+      from.crossFadeTo(baseAction, fade, false);
+    }
+
+    /** Starts the hero's showcase (or waits for the model to load first). `withSound` only for a tap or a buy. */
+    function startShow(withSound = true) {
       show = showcaseRef.current;
       if (!show || reduceMotion) return;
+      showSound = withSound;
       if (!model) {
         showPending = true;
         return;
@@ -322,12 +475,13 @@ export default function Hero3D({
       showPending = false;
       particles.clear();
       creatureCheer = 0;
+      creatureDroop = 0;
       showFrames = resolveKeys(show);
       showTime = 0;
       runShow(-1e-6, 0, 0);
     }
 
-    /** Clips, particles and bursts that fall between two moments of the show. */
+    /** Clips, particles, light and sounds that fall between two moments of the show. */
     function runShow(from: number, to: number, delta: number) {
       if (!show || !model) return;
       for (const step of show.clips ?? []) {
@@ -335,7 +489,7 @@ export default function Hero3D({
         const clip = pickClip(allClips, [step.clip]);
         if (!clip) continue;
         const action = mixer.clipAction(clip);
-        const previous = showAction ?? happyAction ?? idleAction;
+        const previous = showAction ?? onceAction ?? baseAction;
         action.reset().setEffectiveWeight(1);
         if (step.loop) {
           // A cycle (wing beats, a trot) keeps its own speed and repeats until the next step.
@@ -348,13 +502,15 @@ export default function Hero3D({
         }
         action.play();
         if (previous && previous !== action) previous.crossFadeTo(action, CLIP_FADE, false);
-        if (idleAction && idleAction !== previous && idleAction !== action) idleAction.fadeOut(CLIP_FADE);
+        if (baseAction && baseAction !== previous && baseAction !== action) baseAction.fadeOut(CLIP_FADE);
+        onceAction = null;
         showAction = action;
       }
       for (const burst of show.bursts) {
         const from_ = burst.from ?? "center";
+        const starts = from < burst.at && burst.at <= to;
         if (burst.for === undefined) {
-          if (!(from < burst.at && burst.at <= to)) continue;
+          if (!starts) continue;
         } else if (to < burst.at || from > burst.at + burst.for) continue;
         const followsBone = anchorAt(from_, anchorPoint);
         if (burst.fx === "shockwave" && from_ === "feet" && !burst.dir) anchorDir.set(0, 0, 0);
@@ -371,28 +527,90 @@ export default function Hero3D({
           delta: Math.max(0, window_ || delta),
           amount: burst.amount,
         });
+        lastEmitAt = elapsed;
+        if (FIRE_FX.has(burst.fx)) {
+          fireLight.position.copy(anchorPoint);
+          fireGlow = 1;
+        }
+        if (starts && showSound) {
+          const sound = burst.fx === "shockwave" && from_ !== "feet" ? "roar" : burst.fx;
+          creatureSfx[sound]?.();
+        }
       }
     }
 
     function endShow() {
       showTime = -1;
-      if (showAction && idleAction && showAction !== idleAction) {
-        idleAction.reset().setEffectiveWeight(1).play();
-        showAction.crossFadeTo(idleAction, 0.3, false);
-      }
+      if (showAction) backToBase(showAction, 0.3);
       showAction = null;
     }
 
+    /** A right or wrong answer: its own Happy / Sad move, a matching clip, or a little hop / droop. */
+    function react(how: HeroReaction) {
+      if (showTime >= 0 || reduceMotion) return;
+      const named = pickClip(allClips, [new RegExp(`^${REACTION_MOVES[how]}$`)]);
+      const clip = named ?? (how === "happy" ? happyClip : pickClip(allClips, SAD_CLIPS));
+      if (clip && clip !== baseAction?.getClip()) {
+        playOnce(clip);
+        return;
+      }
+      if (how === "happy") creatureCheer = 1;
+      else creatureDroop = 1;
+    }
+
+    /** Turns the head toward the pointer, on top of whatever the animation is doing. */
+    function followPointer(delta: number) {
+      if (!headBone?.parent || !interactive) return;
+      const looking = showTime < 0 && !isSleepy && !dragging;
+      const touchDone = touchLookUntil >= 0 && elapsed > touchLookUntil;
+      if (touchDone) {
+        touchLookUntil = -1;
+        lookYawTarget = 0;
+        lookPitchTarget = 0;
+      }
+      const follow = Math.min(1, delta * LOOK_SPEED);
+      lookYaw += ((looking ? lookYawTarget : 0) - lookYaw) * follow;
+      lookPitch += ((looking ? lookPitchTarget : 0) - lookPitch) * follow;
+      if (Math.abs(lookYaw) + Math.abs(lookPitch) < 1e-3) return;
+      headBeforeLook.copy(headBone.quaternion);
+      headLooked = true;
+      // Screen-space turn (the camera looks straight at the hero): yaw about world up, pitch about world sideways.
+      headBone.parent.updateWorldMatrix(true, false);
+      headBone.parent.getWorldQuaternion(parentTurn);
+      lookEuler.set(lookPitch, lookYaw, 0);
+      lookTurn.setFromEuler(lookEuler);
+      // local = parent⁻¹ · turn · parent · local
+      headBone.quaternion.premultiply(parentTurn).premultiply(lookTurn).premultiply(parentTurn.invert());
+    }
+
+    /** Nothing much is moving: draw every other frame. */
+    function isCalm(): boolean {
+      return showTime < 0 && !dragging && creatureCheer === 0 && creatureDroop === 0 && fireGlow < 0.01 && elapsed - lastEmitAt > PARTICLE_SETTLE_SECONDS;
+    }
+
     function frame() {
+      if (isCalm()) {
+        skipFrame = !skipFrame;
+        if (skipFrame) return; // the clock keeps counting, so the next frame catches up smoothly
+      }
       const delta = Math.min(clock.getDelta(), 0.1);
       elapsed += delta;
+      if (headLooked && headBone) {
+        headBone.quaternion.copy(headBeforeLook); // undo last frame's pointer turn before animating
+        headLooked = false;
+      }
       mixer?.update(delta);
+      followPointer(delta);
       dresser?.update(delta);
       const showFrom = showTime;
       if (showTime >= 0) {
         showTime += delta;
         showPoseAt(showFrames, showTime, pose);
       } else Object.assign(pose, REST_POSE);
+      if (celebrateAt >= 0 && elapsed >= celebrateAt && model) {
+        celebrateAt = -1;
+        startShow(false); // no sound: the page just opened, nobody tapped
+      }
       if (model && modelSize) {
         const h = modelSize.y;
         if (!dragging) {
@@ -408,32 +626,62 @@ export default function Hero3D({
           hopY = Math.sin(progress * Math.PI) * h * 0.16;
           squash = 1 + Math.sin(progress * Math.PI * 2) * 0.08; // a springy hop (no spin)
         }
+        let droopTilt = 0;
+        if (creatureDroop > 0) {
+          creatureDroop = Math.max(0, creatureDroop - delta / CREATURE_DROOP_SECONDS);
+          const sag = Math.sin((1 - creatureDroop) * Math.PI);
+          squash *= 1 - sag * 0.07; // a sigh: sinks a little and bows
+          droopTilt = sag * 0.12;
+        }
 
         // Idle life for static models: flyers hover, the rest breathe.
         let idleY = 0;
         let idleTilt = 0;
         let breath = 1;
-        if (!idleAction && !reduceMotion) {
+        if (!baseAction && !reduceMotion) {
           if (isHover) {
             idleY = (Math.sin(elapsed * 2.1) * 0.5 + 0.5) * h * 0.045;
             idleTilt = Math.sin(elapsed * 2.1) * 0.04;
-          } else breath = 1 + Math.sin(elapsed * 2.5) * 0.015;
+          } else breath = 1 + Math.sin(elapsed * (isSleepy ? 1.2 : 2.5)) * 0.015;
+        }
+
+        // Random fidgets while calm and awake.
+        if (fidgetClips.length > 0 && !isSleepy && !reduceMotion && showTime < 0 && !onceAction && elapsed >= nextFidgetAt) {
+          playOnce(fidgetClips[Math.floor(Math.random() * fidgetClips.length)]);
+          nextFidgetAt = elapsed + FIDGET_MIN_GAP + Math.random() * (FIDGET_MAX_GAP - FIDGET_MIN_GAP);
         }
 
         // The showcase pose (all rest values when no show is playing).
         const shake = pose.shake * h * SHAKE_SIZE;
         const flutterY = pose.flutter * Math.sin(elapsed * FLUTTER_SPEED) * h * FLUTTER_SIZE;
-        model.rotation.set(idleTilt + pose.rx, turn + pose.ry, pose.rz);
+        const size = pose.s * growth;
+        model.rotation.set(idleTilt + droopTilt + pose.rx, turn + pose.ry, pose.rz);
         model.position.set(
           pose.x * modelSize.x + (shake ? (Math.random() - 0.5) * shake : 0),
           hopY + idleY + pose.y * h + flutterY,
           pose.z * modelSize.z + (shake ? (Math.random() - 0.5) * shake : 0),
         );
-        model.scale.set(pose.s, pose.s * pose.sy * breath * squash, pose.s);
-        if (glow) {
-          const level = glow.strength * (1 + glow.pulse * Math.sin(elapsed * 2.4)) * (showTime >= 0 ? 1.6 : 1);
-          for (const material of glow.materials) material.emissiveIntensity = level;
+        model.scale.set(size, size * pose.sy * breath * squash, size);
+
+        // The shadow stays on the floor under the hero, smaller and fainter the higher it flies.
+        if (shadow) {
+          const lift = Math.max(0, model.position.y) / h;
+          const shrink = 1 / (1 + lift * 1.2);
+          shadow.position.x = model.position.x;
+          shadow.position.z = model.position.z;
+          shadow.scale.setScalar(shrink * Math.max(0.05, size));
+          shadow.material.opacity = 1 / (1 + lift * 2);
         }
+        if (glow) {
+          const levelBoost = 0.8 + growth * 0.2;
+          const level_ = glow.strength * levelBoost * (1 + glow.pulse * Math.sin(elapsed * 2.4)) * (showTime >= 0 ? 1.6 : 1);
+          for (const material of glow.materials) material.emissiveIntensity = level_;
+        }
+        if (fireGlow > 0.001) {
+          fireGlow *= Math.exp(-delta * FIRELIGHT_FADE);
+          fireLight.intensity = fireGlow * 4 * h * h * (0.75 + Math.random() * 0.25); // flickers like a flame
+          fireLight.distance = h * 3;
+        } else fireLight.intensity = 0;
         if (Math.abs(pose.zoom - cameraZoom) > 1e-4) {
           cameraZoom = pose.zoom;
           fitCamera();
@@ -466,31 +714,45 @@ export default function Hero3D({
     sizeWatcher.observe(box);
     resize();
 
-    showRef.current = startShow;
+    showRef.current = () => startShow(true);
+    reactRef.current = react;
     cheerRef.current = () => {
       if (showTime >= 0) return; // let the show finish
-      if (happyAction && idleAction) {
-        happyAction.stop();
-        happyAction.reset().setLoop(THREE.LoopOnce, 1).setEffectiveWeight(1).play();
-        idleAction.crossFadeTo(happyAction, 0.15, false);
+      if (happyClip && baseAction) {
+        playOnce(happyClip);
         return;
       }
       if (reduceMotion) return;
       // Creatures without a happy clip (dragons, phoenix, griffin, ...) play their own showcase instead.
       if (showcaseRef.current) {
-        startShow();
+        startShow(true);
         return;
       }
       creatureCheer = 1;
     };
 
+    /** Where the pointer is over the box, as head turns (-1..1 of the look range). */
+    function aimAt(event: PointerEvent) {
+      const rect = canvas.getBoundingClientRect();
+      const x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      const y = ((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+      lookYawTarget = THREE.MathUtils.clamp(x, -1, 1) * LOOK_TURN;
+      lookPitchTarget = THREE.MathUtils.clamp(y, -1, 1) * LOOK_PITCH;
+    }
     function onPointerDown(event: PointerEvent) {
       dragging = true;
       dragStartX = lastX = event.clientX;
       renderer.domElement.setPointerCapture(event.pointerId);
+      if (event.pointerType !== "mouse") {
+        aimAt(event);
+        touchLookUntil = elapsed + TOUCH_LOOK_SECONDS;
+      }
     }
     function onPointerMove(event: PointerEvent) {
-      if (!dragging) return;
+      if (!dragging) {
+        if (event.pointerType === "mouse") aimAt(event);
+        return;
+      }
       turn += (event.clientX - lastX) * DRAG_TURN;
       lastX = event.clientX;
     }
@@ -499,64 +761,86 @@ export default function Hero3D({
       dragging = false;
       if (Math.abs(event.clientX - dragStartX) < TAP_SLOP) cheerRef.current();
     }
+    function onPointerLeave() {
+      if (touchLookUntil >= 0) return;
+      lookYawTarget = 0;
+      lookPitchTarget = 0;
+    }
     const canvas = renderer.domElement;
-    canvas.addEventListener("pointerdown", onPointerDown);
-    canvas.addEventListener("pointermove", onPointerMove);
-    canvas.addEventListener("pointerup", onPointerUp);
-    canvas.addEventListener("pointercancel", onPointerUp);
+    if (interactive) {
+      canvas.addEventListener("pointerdown", onPointerDown);
+      canvas.addEventListener("pointermove", onPointerMove);
+      canvas.addEventListener("pointerup", onPointerUp);
+      canvas.addEventListener("pointercancel", onPointerUp);
+      canvas.addEventListener("pointerleave", onPointerLeave);
+    }
 
-    const clipsPromise = isCreature ? Promise.resolve([]) : loadSharedClips();
-    Promise.all([loader.loadAsync(file), clipsPromise])
-      .then(([gltf, shared]) => {
-        if (cancelled) {
-          disposeScene(gltf.scene);
-          return;
+    const shared = isCreature ? null : loadSharedClips();
+    Promise.all([loadModel(file), shared ? shared.first : Promise.resolve([])])
+      .then(([gltf, firstShared]) => {
+        if (cancelled) return;
+        hero = cloneModel(gltf);
+        // Built (or taken from the cache) while the bones are still in their rest pose.
+        let bodyClips = bodyClipCache.get(heroKey);
+        if (!bodyClips) {
+          bodyClips = isCreature
+            ? buildCreatureClips(hero, creatureMoves(heroKey))
+            : buildHumanoidClips(hero, humanoidMoves(heroKey), pickClip(firstShared, IDLE_CLIPS));
+          bodyClipCache.set(heroKey, bodyClips);
         }
-        model = gltf.scene;
-        // Built first, while the bones are still in their rest pose.
-        const bodyClips = buildCreatureClips(gltf.scene, creatureMoves(heroMeta.current?.id ?? ""));
-        dresser = createDresser(gltf.scene, loader);
+        dresser = createDresser(hero, loader);
         capabilitiesRef.current?.(dresser.capabilities);
         dressRef.current = (options) => dresser?.dress(options);
         if (dressValue.current) dresser.dress(dressValue.current);
-        glow = applyGlow(gltf.scene, heroMeta.current?.glow);
+        glow = applyGlow(hero, heroMeta.current?.glow);
         // Fit (before async gear attaches, so a long staff doesn't shrink the hero): feet on the floor, centred.
-        const bounds = new THREE.Box3().setFromObject(model);
+        const bounds = new THREE.Box3().setFromObject(hero);
         const size = bounds.getSize(new THREE.Vector3());
         const center = bounds.getCenter(new THREE.Vector3());
-        model.position.set(-center.x, -bounds.min.y, -center.z);
+        hero.position.set(-center.x, -bounds.min.y, -center.z);
         const pivot = new THREE.Group();
         pivot.rotation.order = "YXZ"; // turn first, then pitch: a showcase "rear back" tips the hero's own head back
-        pivot.add(model);
+        pivot.add(hero);
         model = pivot;
         modelSize = size;
         particles.setUnit(size.y);
         scene.add(pivot);
-        scene.add(makeShadow(Math.max(size.x, size.z) * 1.45));
-        pinAnchors(gltf.scene, pivot, size);
+        shadow = makeShadow(Math.max(size.x, size.z) * 1.45);
+        scene.add(shadow);
+        pinAnchors(hero, pivot, size);
+        headBone = hero.getObjectByName("head") ?? hero.getObjectByName("Head") ?? null;
         fitCamera();
 
         // The built body clips come first, so their "Idle" wins over the model's own stiffer one.
-        const clips = [...bodyClips, ...(gltf.animations.length > 0 ? gltf.animations : shared)];
-        allClips = clips;
-        if (clips.length > 0) {
-          mixer = new THREE.AnimationMixer(gltf.scene);
-          const idleClip = pickClip(clips, IDLE_CLIPS) ?? clips[0];
-          const happyClip = pickClip(clips, HAPPY_CLIPS);
-          idleAction = mixer.clipAction(idleClip).play();
-          if (happyClip && happyClip !== idleClip) {
-            happyAction = mixer.clipAction(happyClip);
-            happyAction.clampWhenFinished = true;
-            mixer.addEventListener("finished", (event) => {
-              if (event.action !== happyAction || !idleAction || showTime >= 0) return;
-              idleAction.reset().setEffectiveWeight(1).play();
-              happyAction.crossFadeTo(idleAction, 0.25, false);
-            });
-          }
+        allClips = [...bodyClips, ...(gltf.animations.length > 0 ? gltf.animations : firstShared)];
+        if (allClips.length > 0) {
+          mixer = new THREE.AnimationMixer(hero);
+          const sleepClip = isSleepy ? pickClip(allClips, [new RegExp(`^${SLEEP_MOVE}$`)]) : undefined;
+          const idleClip = sleepClip ?? pickClip(allClips, IDLE_CLIPS) ?? allClips[0];
+          baseAction = mixer.clipAction(idleClip).play();
+          if (isSleepy && !sleepClip) baseAction.timeScale = 0.4; // no sleep move: a slow, drowsy idle
+          happyClip = pickClip(allClips, HAPPY_CLIPS);
+          if (happyClip === idleClip) happyClip = undefined;
+          fidgetClips = FIDGET_MOVES.map((name) => bodyClips.find((clip) => clip.name === name)).filter(
+            (clip): clip is THREE.AnimationClip => Boolean(clip),
+          );
+          nextFidgetAt = FIDGET_MIN_GAP * 0.5 + Math.random() * FIDGET_MIN_GAP;
+          mixer.addEventListener("finished", (event) => {
+            if (event.action !== onceAction || showTime >= 0) return;
+            onceAction = null;
+            backToBase(event.action, 0.3);
+          });
         }
+        // The other shared clip packs (jumps for the tap cheer) arrive in the background.
+        shared?.others.then((more) => {
+          if (cancelled || more.length === 0) return;
+          allClips = [...allClips, ...more];
+          happyClip = pickClip(allClips, HAPPY_CLIPS);
+          if (happyClip === baseAction?.getClip()) happyClip = undefined;
+        });
         setStatus("ready");
         updateLoop();
-        if (showPending) startShow();
+        if (showPending) startShow(showSound);
       })
       .catch(() => {
         if (!cancelled) setStatus("missing");
@@ -564,6 +848,7 @@ export default function Hero3D({
 
     return () => {
       cancelled = true;
+      liveViews -= 1;
       renderer.setAnimationLoop(null);
       visibility.disconnect();
       sizeWatcher.disconnect();
@@ -572,17 +857,22 @@ export default function Hero3D({
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointercancel", onPointerUp);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
       mixer?.stopAllAction();
+      if (hero) mixer?.uncacheRoot(hero);
       particles.dispose();
       showRef.current = () => {};
+      reactRef.current = () => {};
       dressRef.current = () => {};
       // Gear that isn't held right now isn't in the scene: free it too.
       dresser?.gearModels().then((models) => models.forEach((gear) => gear && disposeScene(gear)));
       disposeScene(scene);
       renderer.dispose();
+      renderer.forceContextLoss(); // give the WebGL context back now, not whenever the browser collects it
       canvas.remove();
     };
-  }, [file, isCreature, isHover]);
+    // mood, interactive, height and growth (the learner's level) change how the view is built: rebuild it.
+  }, [file, isCreature, isHover, mood, interactive, height, growth]);
 
   useEffect(() => {
     if (cheerKey > 0) cheerRef.current();
@@ -591,6 +881,10 @@ export default function Hero3D({
   useEffect(() => {
     if (showKey > 0) showRef.current();
   }, [showKey]);
+
+  useEffect(() => {
+    if (reactionKey > 0 && reactionRef.current) reactRef.current(reactionRef.current);
+  }, [reactionKey]);
 
   // Re-dress when a piece changes (compared by value, so a new object with the same pieces does nothing).
   const dressKey = dress
@@ -605,12 +899,12 @@ export default function Hero3D({
       <div
         ref={boxRef}
         role="img"
-        aria-label={`${heroModel(heroId)?.emoji ?? ""} 3D hero. Drag to turn, tap to cheer.`}
+        aria-label={`${heroModel(heroId)?.emoji ?? ""} 3D hero.${interactive ? " Drag to turn, tap to cheer." : ""}`}
         className={`absolute inset-0 transition-opacity duration-500 ${status === "ready" ? "opacity-100" : "opacity-0"}`}
       />
       {status === "loading" && (
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-5xl anim-avatar-spin" aria-hidden>
+          <span className={`${height <= SMALL_BOX ? "text-2xl" : "text-5xl"} anim-avatar-spin`} aria-hidden>
             {heroModel(heroId)?.emoji ?? "✨"}
           </span>
         </div>

@@ -343,3 +343,30 @@ export const UNTINTED_MESH = /_head$|_arm|_leg|_eyes|_jaw|_skull/i;
 
 /** Non-humanoid creatures and constructs without KayKit hand / chest gear slots. */
 export const HEROES_WITHOUT_GEAR = new Set(HERO_MODELS.filter((h) => h.creature).map((h) => h.id));
+
+/** Levels over which a hero grows from little to full size (and its glow brightens). */
+const GROWTH_LEVELS = 10;
+const SMALLEST_SIZE = 0.82;
+
+/**
+ * How big a hero is drawn at a learner level: 0.82 at level 1, full size (1) from level 10.
+ * The camera keeps its framing, so a young pet looks little and grows into the frame.
+ */
+export function heroGrowth(level: number | undefined): number {
+  if (!level || level < 1) return 1;
+  const progress = (Math.min(level, GROWTH_LEVELS) - 1) / (GROWTH_LEVELS - 1);
+  return SMALLEST_SIZE + (1 - SMALLEST_SIZE) * progress;
+}
+
+/**
+ * Warms the browser / service-worker cache with a hero's model (e.g. when its store card is hovered), so its
+ * 3D view opens instantly. Cheap and safe to call repeatedly; does nothing on the server.
+ */
+const prefetched = new Set<string>();
+export function prefetchHero(heroId: string) {
+  if (typeof window === "undefined" || prefetched.has(heroId)) return;
+  const file = heroModel(heroId)?.file;
+  if (!file) return;
+  prefetched.add(heroId);
+  fetch(file, { priority: "low" } as RequestInit).catch(() => prefetched.delete(heroId));
+}

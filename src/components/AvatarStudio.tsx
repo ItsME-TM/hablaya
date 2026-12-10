@@ -25,7 +25,7 @@ import { HeroStage } from "@/components/HeroStage";
 import { HeroThumb } from "@/components/HeroThumb";
 import type { HeroCapabilities } from "@/components/heroDressing";
 import { availableHeroes } from "@/lib/heroFiles";
-import { GEAR, HEROES_WITHOUT_GEAR, TINTS, heroModel } from "@/data/heroes";
+import { GEAR, HEROES_WITHOUT_GEAR, TINTS, heroModel, prefetchHero } from "@/data/heroes";
 import { heroShowcase } from "@/data/heroShowcase";
 import { Sheet } from "@/components/Sheet";
 
@@ -105,6 +105,8 @@ export function AvatarStudio({
   const [cheerKey, setCheerKey] = useState(0);
   /** Bumped to (re)play a just-bought hero's showcase in the "It's yours!" sheet. */
   const [showKey, setShowKey] = useState(0);
+  /** Plays the tried-on hero's show on the main stage, so it can be watched before buying. */
+  const [previewKey, setPreviewKey] = useState(0);
   const [capabilities, setCapabilities] = useState<HeroCapabilities | null>(null);
   const noGear = HEROES_WITHOUT_GEAR.has(draft.hero);
 
@@ -309,6 +311,7 @@ export function AvatarStudio({
               heroId={draft.hero}
               height={STAGE_SIZE}
               cheerKey={cheerKey}
+              showKey={previewKey}
               onCapabilities={setCapabilities}
               dress={{ gearRight: draft.gearRight, gearLeft: draft.gearLeft, back: draft.back, tint: draft.tint, headgear: draft.headgear, cape: draft.cape }}
               fallback={
@@ -319,6 +322,16 @@ export function AvatarStudio({
               }
             />
           </div>
+          {heroShowcase(draft.hero) && (heroFiles === null || heroFiles.has(draft.hero)) && (
+            <button
+              type="button"
+              onClick={() => setPreviewKey((key) => key + 1)}
+              className="absolute bottom-1 right-1 z-10 rounded-full border border-line bg-card/90 px-3 py-1 text-xs font-bold text-lavender shadow-sm"
+              aria-label={`Preview the show: ${heroShowcase(draft.hero)?.caption}`}
+            >
+              ▶ Preview
+            </button>
+          )}
           <span key={`fx-front-${draft.effect}`} className="pointer-events-none absolute left-1/2 top-0 h-60 w-60 -translate-x-1/2">
             <AvatarEffect effect={draft.effect} size={STAGE_SIZE} layer="front" />
           </span>
@@ -452,6 +465,8 @@ export function AvatarStudio({
               <li key={item.id} className="anim-rise min-w-0" style={{ animationDelay: `${Math.min(i, 12) * 0.035}s` }}>
                 <button
                   onClick={() => tryOn(item)}
+                  onPointerEnter={item.slot === "hero" ? () => prefetchHero(item.id) : undefined}
+                  onFocus={item.slot === "hero" ? () => prefetchHero(item.id) : undefined}
                   className={`card btn-3d flex w-full min-w-0 flex-col items-center gap-1.5 border-2 p-3 text-center transition-transform hover:-translate-y-0.5 ${
                     shiny ? "card-shine" : ""
                   } ${item.rarity === "legendary" ? "legendary-glow" : ""} ${wearing ? "" : "border-transparent"} ${nudge === item.id ? "wiggle" : ""}`}

@@ -243,3 +243,16 @@ export const COUNT_CAP = 99;
 export function countLabel(count: number): string {
   return count > COUNT_CAP ? `${COUNT_CAP}+` : String(count);
 }
+
+/** How the learner's pet feels today: it naps until they practise, and celebrates once the daily goal is done. */
+export type PetMood = "calm" | "sleepy" | "celebrate";
+export function petMood(todayXp: number, dailyGoalXp: number): PetMood {
+  if (dailyGoalXp > 0 && todayXp >= dailyGoalXp) return "celebrate";
+  if (todayXp <= 0) return "sleepy";
+  return "calm";
+}
+export const PET_MOOD_LINE: Record<PetMood, string> = {
+  sleepy: "💤 Napping. A quick lesson will wake it up!",
+  calm: "Keep going, it's cheering you on!",
+  celebrate: "🎉 Daily goal done: it's celebrating!",
+};

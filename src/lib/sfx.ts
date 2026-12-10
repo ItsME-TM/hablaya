@@ -86,3 +86,80 @@ export const sfx = {
     haptic("select");
   },
 };
+
+let noiseBuffer: AudioBuffer | null = null;
+
+/** Filtered white noise sweeping from one pitch to another: the base of roars, flames, whooshes and wing beats. */
+function noise(start: number, duration: number, filter: BiquadFilterType, fromHz: number, toHz: number, volume: number) {
+  const ac = audio();
+  if (!ac) return;
+  if (!noiseBuffer) {
+    noiseBuffer = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const samples = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i += 1) samples[i] = Math.random() * 2 - 1;
+  }
+  const t = ac.currentTime + start;
+  const source = ac.createBufferSource();
+  source.buffer = noiseBuffer;
+  source.loop = true;
+  const band = ac.createBiquadFilter();
+  band.type = filter;
+  band.frequency.setValueAtTime(fromHz, t);
+  band.frequency.exponentialRampToValueAtTime(toHz, t + duration);
+  const gain = ac.createGain();
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(volume, t + Math.min(0.08, duration / 4));
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+  source.connect(band).connect(gain).connect(ac.destination);
+  source.start(t);
+  source.stop(t + duration + 0.05);
+}
+
+/**
+ * Sounds for the 3D creatures' shows, named after the effect they go with (see SHOW_FX in heroShowcase.ts).
+ * Quiet on purpose: they sit under the music of the app's own feedback sounds.
+ */
+export const creatureSfx: Partial<Record<string, () => void>> = {
+  fire() {
+    noise(0, 1.1, "bandpass", 900, 300, 0.22); // the roar of the flame
+    noise(0.05, 0.9, "highpass", 3000, 5000, 0.05); // its crackle
+  },
+  fireball() {
+    noise(0, 0.6, "lowpass", 1800, 120, 0.3);
+    tone(90, 0, 0.5, "sawtooth", 0.06);
+  },
+  flameColumn() {
+    noise(0, 1.4, "bandpass", 500, 1200, 0.12);
+  },
+  shockwave() {
+    tone(70, 0, 0.45, "sine", 0.25); // a deep boom
+    noise(0, 0.3, "lowpass", 600, 80, 0.15);
+  },
+  dust() {
+    noise(0, 0.25, "lowpass", 500, 150, 0.12); // a soft thump
+  },
+  sparkles() {
+    [1568, 2093, 2637].forEach((f, i) => tone(f, i * 0.06, 0.25, "sine", 0.05));
+  },
+  magic() {
+    [880, 1109, 1319, 1760].forEach((f, i) => tone(f, i * 0.08, 0.3, "triangle", 0.05));
+  },
+  smoke() {
+    noise(0, 0.5, "lowpass", 900, 200, 0.1); // a puff
+  },
+  feathers() {
+    noise(0, 0.35, "bandpass", 400, 900, 0.12); // a wing beat
+  },
+  foxfire() {
+    [660, 990, 1320].forEach((f, i) => tone(f, i * 0.12, 0.5, "sine", 0.05));
+  },
+  ash() {
+    noise(0, 0.9, "highpass", 2000, 800, 0.06);
+  },
+  /** A roar for screeches and roars, played by shows on their shockwave from the mouth. */
+  roar() {
+    noise(0, 0.9, "bandpass", 300, 160, 0.3);
+    tone(110, 0, 0.8, "sawtooth", 0.07);
+    tone(82, 0.05, 0.75, "sawtooth", 0.05);
+  },
+};

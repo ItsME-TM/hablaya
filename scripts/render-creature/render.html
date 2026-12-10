@@ -1,0 +1,110 @@
+<!doctype html>
+<!--
+  Renders frames of a creature move side by side (served by scripts/render-creature.mjs, not by the app).
+  Query: hero, file (model name without .glb), move (clip name), t (comma-separated seconds), view (34 | front | side), zoom,
+  embedded=1 to use the model's own clips instead of the built ones.
+-->
+<html>
+  <head>
+    <style>
+      body { margin: 0; background: #dfe6ee; font: 12px sans-serif; }
+      #grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }
+      figure { margin: 0; background: #fff; text-align: center; }
+      img { width: 100%; }
+    </style>
+    <script type="importmap">
+      { "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }
+    </script>
+  </head>
+  <body>
+    <pre id="errors"></pre>
+    <div id="grid"></div>
+    <script>
+      function report(message) {
+        document.getElementById("errors").textContent += message + "\n";
+        document.title = "error";
+      }
+      addEventListener("error", (event) => report(event.message));
+      addEventListener("unhandledrejection", (event) => report(String(event.reason?.stack ?? event.reason)));
+    </script>
+    <script type="module">
+      import * as THREE from "three";
+      import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+      import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+      import { buildCreatureClips } from "/lib/creatureClips.js";
+      import { creatureMoves } from "/lib/creatureMoves.js";
+      import { buildHumanoidClips } from "/lib/humanoidClips.js";
+      import { humanoidMoves } from "/lib/humanoidMoves.js";
+
+      const FRAME_SIZE = 300;
+      const CAMERA_DIRECTIONS = { 34: [0.75, 0.35, 0.85], front: [0, 0.2, 1], side: [1, 0.15, 0] };
+
+      const query = new URLSearchParams(location.search);
+      const heroId = query.get("hero");
+      const moveName = query.get("move");
+      const times = (query.get("t") ?? "0").split(",").map(Number);
+      const direction = CAMERA_DIRECTIONS[query.get("view") ?? "34"] ?? CAMERA_DIRECTIONS[34];
+
+      const draco = new DRACOLoader();
+      draco.setDecoderPath("/draco/");
+      const loader = new GLTFLoader();
+      loader.setDRACOLoader(draco);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(FRAME_SIZE, FRAME_SIZE);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.setClearColor(0xf4f6fa);
+      const scene = new THREE.Scene();
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x8a94a8, 2.4));
+      const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+      sun.position.set(3, 5, 4);
+      scene.add(sun);
+
+      const gltf = await loader.loadAsync(`/models/${query.get("file")}.glb`);
+      const hero = gltf.scene;
+      async function clipsFor() {
+        if (query.get("embedded")) return gltf.animations;
+        if (humanoidMoves(heroId).length === 0) return buildCreatureClips(hero, creatureMoves(heroId));
+        // KayKit heroes: moves are built on top of the shared idle pose.
+        const shared = await loader.loadAsync("/models/animations.glb");
+        const idle = shared.animations.find((candidate) => candidate.name === "Idle_A");
+        return [...buildHumanoidClips(hero, humanoidMoves(heroId), idle), ...shared.animations];
+      }
+      const clips = await clipsFor();
+
+      // Feet on the floor, centred; a grid shows the floor.
+      const bounds = new THREE.Box3().setFromObject(hero);
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      hero.position.set(-center.x, -bounds.min.y, -center.z);
+      scene.add(hero);
+      scene.add(new THREE.GridHelper(size.y * 3, 12, 0x9999aa, 0xccccdd));
+
+      const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 500);
+      const distance = (size.y * 3.4) / Number(query.get("zoom") ?? 1);
+      camera.position.set(direction[0] * distance, size.y * 0.6 + direction[1] * distance, direction[2] * distance);
+      camera.lookAt(0, size.y * 0.55, 0);
+
+      const mixer = new THREE.AnimationMixer(hero);
+      const clip = clips.find((candidate) => candidate.name === moveName) ?? clips[0];
+      if (!clip) throw new Error(`${heroId} has no clips`);
+      const action = mixer.clipAction(clip).play();
+
+      const grid = document.getElementById("grid");
+      for (const time of times) {
+        action.time = time;
+        mixer.update(0);
+        hero.updateMatrixWorld(true);
+        renderer.render(scene, camera);
+        const figure = document.createElement("figure");
+        const image = document.createElement("img");
+        image.src = renderer.domElement.toDataURL();
+        const caption = document.createElement("figcaption");
+        caption.textContent = `${clip.name} t=${time}`;
+        figure.append(image, caption);
+        grid.appendChild(figure);
+      }
+      document.title = "done";
+    </script>
+  </body>
+</html>

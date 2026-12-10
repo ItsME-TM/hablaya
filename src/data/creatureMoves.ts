@@ -91,6 +91,94 @@ function idleMove(look: number, wings: number): CreatureMove {
   };
 }
 
+
+/** Short fidgets a calm creature plays now and then, so its idle never loops the same way. */
+export const FIDGET_MOVES = ["Yawn", "Shake", "Stretch"] as const;
+/** Reactions and moods Hero3D can ask for by name. */
+export const REACTION_MOVES = { happy: "Happy", sad: "Sad" } as const;
+export const SLEEP_MOVE = "Sleep";
+
+/**
+ * The everyday pet moves every creature gets (reactions, sleep, fidgets).
+ * `flap` is the direction its wings open: +1 for wings that rest folded (dragon, griffin),
+ * -1 for wings that rest raised high (phoenix: they open by coming down).
+ */
+function petMoves(flap: number): CreatureMove[] {
+  return [
+    {
+      // A right answer: two happy hops, wings flutter, tail wags, head wiggles.
+      name: "Happy",
+      seconds: 1.6,
+      beatRate: 4,
+      waveRate: 2,
+      keys: [
+        [0.25, { bodyPitch: 4, chestPitch: 2, headTilt: 10, wave: 22, beat: 12, wingSpread: 14 * flap, chestSwell: 0.05 }],
+        [0.45, { bodyLift: 0.04, bodyPitch: -6, chestPitch: -4, headPitch: 6, headTilt: -8 }],
+        [0.7, { bodyLift: 0, bodyPitch: 2, headTilt: 10 }],
+        [0.9, { bodyLift: 0.025, bodyPitch: -4, headTilt: -8 }],
+        [1.15, { bodyLift: 0, bodyPitch: 0, chestPitch: 0, headPitch: 0, headTilt: 4, beat: 0, wingSpread: 4 * flap, chestSwell: 0 }],
+      ],
+    },
+    {
+      // A wrong answer: a little sigh, head drops, wings and tail droop, then it perks back up.
+      name: "Sad",
+      seconds: 1.9,
+      keys: [
+        [0.2, { chestSwell: 0.04, neckPitch: -4 }], // breath in...
+        [0.6, { chestSwell: -0.04, bodyPitch: 6, chestPitch: 4, neckPitch: 10, headPitch: 8, headTilt: 9, wingSpread: -10, tailCurl: -8, wave: 3 }], // ...sigh
+        [1.2, { headTurn: -10, headTilt: 12 }],
+        [1.55, { chestSwell: 0, bodyPitch: 1, chestPitch: 0, neckPitch: 2, headPitch: 0, headTurn: 0, headTilt: 2, wingSpread: 0, tailCurl: 0 }],
+      ],
+    },
+    {
+      // Curled up asleep: head down, wings tucked, slow deep breaths.
+      name: SLEEP_MOVE,
+      seconds: 6,
+      loop: true,
+      breathRate: 0.34,
+      waveRate: 0.34,
+      keys: [
+        [0, { bodyPitch: 5, chestPitch: 4, neckPitch: 12, headPitch: 9, headTilt: 8, wingSpread: flap > 0 ? -6 : 18, tailCurl: -6, breath: 0.05, wave: 3 }],
+        [3, { headTilt: 11, neckPitch: 13 }],
+      ],
+    },
+    {
+      name: "Yawn",
+      seconds: 2.4,
+      keys: [
+        [0.7, { chestSwell: 0.08, chestPitch: -6, neckPitch: -14, headPitch: -10, headTilt: 6 }], // big yawn, chin up
+        [1.3, { chestSwell: 0.06, neckPitch: -12, headPitch: -8 }],
+        [1.7, { chestSwell: -0.02, chestPitch: 0, neckPitch: 2, headPitch: 2, headTilt: -6 }],
+        [2.1, { chestSwell: 0, neckPitch: 0, headPitch: 0, headTilt: 0 }],
+      ],
+    },
+    {
+      // A quick shake, like a wet dog: body rolls side to side, head and wings follow.
+      name: "Shake",
+      seconds: 1.6,
+      beatRate: 6,
+      keys: [
+        [0.2, { bodyRoll: 7, headTilt: -12, beat: 10, wave: 20 }],
+        [0.4, { bodyRoll: -7, headTilt: 12 }],
+        [0.6, { bodyRoll: 6, headTilt: -10 }],
+        [0.8, { bodyRoll: -5, headTilt: 9 }],
+        [1.0, { bodyRoll: 3, headTilt: -5 }],
+        [1.25, { bodyRoll: 0, headTilt: 0, beat: 0, wave: 6 }],
+      ],
+    },
+    {
+      // A long stretch: front paws forward, wings wide, tail up.
+      name: "Stretch",
+      seconds: 2.6,
+      keys: [
+        [0.9, { bodyPitch: 10, chestPitch: 4, neckPitch: -6, headPitch: -8, frontLegs: -18, frontKnees: 10, wingSpread: 32 * flap, wingTipSpread: 14 * flap, tailCurl: 12 }],
+        [1.5, { bodyPitch: 11, wingSpread: 36 * flap }],
+        [2.2, { bodyPitch: 0, chestPitch: 0, neckPitch: 0, headPitch: 0, frontLegs: 0, frontKnees: 0, wingSpread: 0, wingTipSpread: 0, tailCurl: 0 }],
+      ],
+    },
+  ];
+}
+
 export const CREATURE_MOVES: Record<string, CreatureMove[]> = {
   hero_dragon: [
     idleMove(28, 10),
@@ -114,6 +202,7 @@ export const CREATURE_MOVES: Record<string, CreatureMove[]> = {
         [5.15, { bodyLift: 0.006, bodyPitch: -1, chestPitch: -1, neckPitch: 0, headPitch: 0, wingSpread: 2, tailCurl: 0, wave: 4 }], // little bounce
       ],
     },
+    ...petMoves(1),
   ],
   hero_fire_dragon: [
     idleMove(24, 12),
@@ -135,6 +224,7 @@ export const CREATURE_MOVES: Record<string, CreatureMove[]> = {
         [4.6, { headTilt: 8 }],
       ],
     },
+    ...petMoves(1),
   ],
   hero_phoenix: [
     // Its wings rest raised high: a flap goes DOWN from there (negative spread), positive spread wraps them over it.
@@ -159,6 +249,7 @@ export const CREATURE_MOVES: Record<string, CreatureMove[]> = {
         [5.8, { bodyPitch: 0, beat: 0, wingSpread: -6, wingTipSpread: 0, backLegs: 0, backKnees: 0, neckPitch: 0, headPitch: 0, chestSwell: 0 }],
       ],
     },
+    ...petMoves(-1),
   ],
   hero_griffin: [
     idleMove(32, 10),
@@ -181,6 +272,7 @@ export const CREATURE_MOVES: Record<string, CreatureMove[]> = {
         [3.95, { bodyPitch: 0, frontLegs: 0, frontKnees: 0, backKnees: 0, wingSpread: 6, neckPitch: -4, headTilt: 10 }],
       ],
     },
+    ...petMoves(1),
   ],
   hero_kitsune: [
     idleMove(34, 0),
@@ -202,6 +294,7 @@ export const CREATURE_MOVES: Record<string, CreatureMove[]> = {
         [3.8, { bodyPitch: 0, bodyLift: 0, neckPitch: 0, headPitch: 0, headTilt: 6, tailCurl: -4, wave: 12 }],
       ],
     },
+    ...petMoves(1),
   ],
 };
 
@@ -227,7 +320,7 @@ export function resolveMoveKeys(move: CreatureMove): { time: number; pose: Recor
  * Smooth (cubic) interpolation through the key values: motion flows through in-between keys instead of stopping at
  * each one, but settles (zero speed) on turning points, so a pose that peaks holds for a moment like real animation.
  */
-function smoothValue(times: number[], values: number[], time: number, loop: boolean, seconds: number): number {
+export function smoothValue(times: number[], values: number[], time: number, loop: boolean, seconds: number): number {
   const count = values.length;
   if (count === 1) return values[0];
   // For a loop, the key list repeats every `seconds`.

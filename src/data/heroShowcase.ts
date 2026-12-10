@@ -208,12 +208,12 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     ],
   },
   hero_unicorn: {
-    caption: "Leaps, gallops a circle and casts rainbow magic!",
+    caption: "Leaps, kicks up its heels and casts rainbow magic!",
     seconds: 4.2,
     anchors: { horn: [0, 0.97, 0.34] },
     clips: [
       { clip: /^Leap$/, from: 0.2, to: 1.4 },
-      { clip: /^Gallop$/, from: 1.4, to: 2.6, loop: true },
+      { clip: /^Kick$/, from: 1.4, to: 2.6 },
       { clip: /^Idle_Look$/, from: 2.6, to: 4.2 },
     ],
     keys: [
@@ -221,16 +221,15 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
       [0.8, { y: 0.12 }],
       [1.3, { y: 0, shake: 0.35 }], // land
       [1.5, { shake: 0 }],
-      [2.0, { ry: 2.6 }], // gallop round in a circle
-      [2.6, { ry: 6.28 }],
-      [2.61, { ry: 0 }],
+      [1.8, { ry: 0.6 }], // half turned, so the kick shows
+      [2.6, { ry: 0 }],
       [2.8, { s: 1.05 }], // proud horn glow
       [3.8, { s: 1 }],
     ],
     bursts: [
       { fx: "dust", at: 1.3, from: "feet" },
       { fx: "shockwave", at: 1.3, from: "feet" },
-      { fx: "dust", at: 2.0, from: "feet", amount: 0.6 },
+      { fx: "dust", at: 2.0, from: "feet", amount: 0.6 }, // hooves kick up dirt
       { fx: "sparkles", at: 2.7, from: "horn" },
       { fx: "rainbow", at: 2.7, for: 1.3, from: "feet" },
       { fx: "magic", at: 2.8, for: 1.0, from: "horn", amount: 0.5 },
@@ -347,65 +346,64 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     ],
   },
 
-  // ---------- KayKit adventurers (shared rig clips) ----------
+  // ---------- KayKit adventurers: their moves are built in humanoidMoves.ts ----------
   hero_knight: {
-    caption: "Salutes, then leaps in victory!",
+    caption: "Swings its sword, bashes with its shield and salutes!",
     seconds: 3.6,
     anchors: KAYKIT_ANCHORS,
-    clips: [
-      { clip: /^Interact$/i, from: 0, to: 1.4 },
-      { clip: /^Jump_Full_Short$/i, from: 1.5, to: 2.7 },
+    clips: [{ clip: /^SwordCombo$/, from: 0, to: 3.6 }],
+    keys: [
+      [0.7, { zoom: 1.1 }],
+      [1.0, { shake: 0.4 }], // the slash lands
+      [1.2, { shake: 0 }],
+      [3.2, { zoom: 1 }],
     ],
-    keys: [[1.4, { zoom: 1.1 }], [2.9, { zoom: 1 }]],
     bursts: [
-      { fx: "sparkles", at: 0.6, from: "hand", amount: 0.6 },
-      { fx: "dust", at: 2.4, from: "feet", amount: 0.7 },
-      { fx: "shockwave", at: 2.4, from: "feet" },
-      { fx: "sparkles", at: 2.45, from: "chest" },
+      { fx: "sparkles", at: 1.0, from: "hand", amount: 0.7 },
+      { fx: "dust", at: 1.0, from: "feet", amount: 0.4 },
+      { fx: "shockwave", at: 1.8, from: "handLeft" },
+      { fx: "sparkles", at: 2.6, from: "hand", amount: 0.6 },
     ],
   },
   hero_mage: {
-    caption: "Casts a dazzling spell!",
-    seconds: 3.8,
+    caption: "Gathers a spell, lifts it high and lets it fly!",
+    seconds: 3.4,
     anchors: KAYKIT_ANCHORS,
-    clips: [
-      { clip: /^Use_Item$/i, from: 0, to: 1.6 },
-      { clip: /^Spawn_Air$/i, from: 1.7, to: 3.2 },
-    ],
-    keys: [[1.6, { zoom: 1.3 }], [2.1, { y: 0.04 }], [3.2, { y: 0, zoom: 1 }]],
+    clips: [{ clip: /^Spellcast$/, from: 0, to: 3.4 }],
+    keys: [[1.2, { zoom: 1.15 }], [3.2, { zoom: 1 }]],
     bursts: [
-      { fx: "magic", at: 0.3, for: 1.4, from: "hand" },
-      { fx: "shockwave", at: 1.6, from: "feet" },
-      { fx: "magic", at: 1.7, for: 1.2, from: "feet", amount: 1.2 },
-      { fx: "sparkles", at: 2.2, from: "above", amount: 0.8 },
+      { fx: "magic", at: 0.3, for: 0.9, from: "hand" },
+      { fx: "magic", at: 0.3, for: 0.9, from: "handLeft", amount: 0.6 },
+      { fx: "sparkles", at: 1.2, from: "above", amount: 0.8 },
+      { fx: "shockwave", at: 1.8, from: "hand" },
+      { fx: "magic", at: 1.8, for: 0.8, from: "hand", amount: 1.2 },
     ],
   },
   hero_rogue: {
-    caption: "Vanishes in smoke and strikes!",
-    seconds: 3.6,
+    caption: "Vanishes in smoke, then strikes with both daggers!",
+    seconds: 4.2,
     anchors: KAYKIT_ANCHORS,
-    clips: [
-      { clip: /^Spawn_Air$/i, from: 1.0, to: 2.1 },
-      { clip: /^Throw$/i, from: 2.2, to: 3.3 },
-    ],
+    clips: [{ clip: /^DaggerFlurry$/, from: 1.1, to: 4.1 }],
     keys: [
       [0.35, { s: 1 }],
       [0.55, { s: 0.01 }], // poof
-      [0.95, { s: 0.01, x: 0 }],
-      [1.15, { s: 1 }], // back again
+      [0.95, { s: 0.01 }],
+      [1.15, { s: 1 }], // back again, low and ready
     ],
     bursts: [
       { fx: "smoke", at: 0.35, from: "center", amount: 1.2 },
       { fx: "smoke", at: 0.95, from: "center", amount: 0.7 },
-      { fx: "arrow", at: 2.65, from: "hand", dir: [0.25, 0.1, 1] },
-      { fx: "sparkles", at: 2.9, from: "hand", amount: 0.4 },
+      { fx: "sparkles", at: 1.82, from: "hand", amount: 0.5 },
+      { fx: "sparkles", at: 2.17, from: "handLeft", amount: 0.5 },
+      { fx: "shockwave", at: 2.5, from: "hand" },
+      { fx: "dust", at: 2.5, from: "feet", amount: 0.5 },
     ],
   },
   hero_barbarian: {
-    caption: "Leaps up and slams the ground!",
+    caption: "Swings its axe overhead, slams the ground and roars!",
     seconds: 3.4,
     anchors: KAYKIT_ANCHORS,
-    clips: [{ clip: /^Jump_Full_Long$/i, from: 0.1, to: 2.0 }, { clip: /^Interact$/i, from: 2.1, to: 3.3 }],
+    clips: [{ clip: /^AxeSlam$/, from: 0, to: 3.4 }],
     keys: [
       [0.5, { zoom: 1.2 }],
       [0.9, { y: 0.15 }],
@@ -418,80 +416,77 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
       { fx: "shockwave", at: 1.45, from: "feet" },
       { fx: "shockwave", at: 1.65, from: "feet" },
       { fx: "bones", at: 1.45, from: "feet", amount: 0.6 },
+      { fx: "shockwave", at: 2.4, from: "head" }, // the roar
     ],
   },
   hero_ranger: {
-    caption: "Looses a lucky golden arrow!",
-    seconds: 3.4,
+    caption: "Draws the bow, takes aim and looses a golden arrow!",
+    seconds: 3.2,
     anchors: KAYKIT_ANCHORS,
-    clips: [
-      { clip: /^Throw$/i, from: 0.1, to: 1.5 },
-      { clip: /^Jump_Full_Short$/i, from: 1.8, to: 3.0 },
-    ],
-    keys: [[0.2, { ry: -0.5 }], [1.4, { ry: -0.5 }], [1.8, { ry: 0 }]],
+    clips: [{ clip: /^BowShot$/, from: 0, to: 3.2 }],
+    keys: [[0.3, { ry: -0.5, zoom: 1.1 }], [2.4, { ry: -0.5 }], [3.0, { ry: 0, zoom: 1 }]],
     bursts: [
-      { fx: "arrow", at: 0.85, from: "hand", dir: [0, 0.15, 1] },
-      { fx: "leaves", at: 0.9, from: "hand", amount: 0.6 },
-      { fx: "sparkles", at: 2.3, from: "chest", amount: 0.8 },
-      { fx: "dust", at: 2.7, from: "feet", amount: 0.6 },
+      { fx: "sparkles", at: 0.9, from: "handLeft", amount: 0.3 },
+      { fx: "arrow", at: 1.45, from: "handLeft", dir: [0, 0.1, 1] },
+      { fx: "leaves", at: 1.45, from: "handLeft", amount: 0.5 },
+      { fx: "sparkles", at: 2.5, from: "chest", amount: 0.8 },
     ],
   },
 
   // ---------- KayKit skeletons ----------
   hero_skeleton_minion: {
-    caption: "Claws its way out of the ground!",
-    seconds: 3.4,
+    caption: "Claws its way out of the ground and rattles its bones!",
+    seconds: 3.8,
     anchors: KAYKIT_ANCHORS,
     clips: [
       { clip: /^Spawn_Ground$/i, from: 0, to: 1.8 },
-      { clip: /^Jump_Full_Short$/i, from: 2.0, to: 3.2 },
+      { clip: /^Rattle$/, from: 1.9, to: 3.7 },
     ],
     keys: [[0, { y: -0.35 }], [1.2, { y: 0 }]],
     bursts: [
       { fx: "dust", at: 0, for: 1.2, from: "feet", amount: 0.8 },
       { fx: "bones", at: 0.2, for: 0.8, from: "feet", amount: 0.5 },
-      { fx: "wisps", at: 1.2, for: 1.0, from: "feet", amount: 0.6 },
-      { fx: "dust", at: 2.9, from: "feet", amount: 0.5 },
+      { fx: "bones", at: 2.1, for: 0.6, from: "chest", amount: 0.3 },
+      { fx: "wisps", at: 2.95, for: 0.8, from: "head", amount: 0.6 },
     ],
   },
   hero_skeleton_knight: {
-    caption: "Falls to pieces, then rebuilds itself!",
-    seconds: 4.0,
+    caption: "Falls to pieces, rebuilds itself and raises its sword!",
+    seconds: 5.4,
     anchors: KAYKIT_ANCHORS,
     clips: [
       { clip: /^Death_A$/i, from: 0, to: 1.4 },
       { clip: /^Spawn_Ground$/i, from: 1.8, to: 3.6 },
+      { clip: /^SwordRaise$/, from: 3.6, to: 5.4 },
     ],
     keys: [],
     bursts: [
       { fx: "bones", at: 0.9, from: "center", amount: 1.4 },
       { fx: "dust", at: 1.0, from: "feet" },
       { fx: "wisps", at: 1.6, for: 1.4, from: "feet" },
-      { fx: "sparkles", at: 3.3, from: "chest", amount: 0.6 },
+      { fx: "sparkles", at: 4.1, from: "hand", amount: 0.8 },
     ],
   },
   hero_skeleton_mage: {
-    caption: "Conjures a swirl of ghostly wisps!",
-    seconds: 3.8,
+    caption: "Gathers ghostly wisps and hurls a spell!",
+    seconds: 3.6,
     anchors: KAYKIT_ANCHORS,
-    clips: [
-      { clip: /^Use_Item$/i, from: 0, to: 1.6 },
-      { clip: /^Interact$/i, from: 1.8, to: 3.3 },
-    ],
-    keys: [[0.6, { y: 0.05, zoom: 1.1 }], [2.6, { y: 0.05 }], [3.3, { y: 0, zoom: 1 }]],
+    clips: [{ clip: /^Spellcast$/, from: 0, to: 3.4 }],
+    keys: [[1.2, { zoom: 1.1 }], [3.3, { zoom: 1 }]],
     bursts: [
-      { fx: "wisps", at: 0.3, for: 2.4, from: "feet", amount: 1.3 },
-      { fx: "magic", at: 0.5, for: 1.0, from: "hand", amount: 0.6 },
-      { fx: "shockwave", at: 1.5, from: "feet" },
+      { fx: "wisps", at: 0.3, for: 1.4, from: "feet", amount: 1.3 },
+      { fx: "magic", at: 0.4, for: 0.8, from: "hand", amount: 0.6 },
+      { fx: "shockwave", at: 1.8, from: "hand" },
+      { fx: "wisps", at: 1.8, for: 0.8, from: "hand", amount: 0.8 },
     ],
   },
   hero_skeleton_rogue: {
-    caption: "Melts into shadow and drops in!",
-    seconds: 3.6,
+    caption: "Melts into shadow, drops in and strikes!",
+    seconds: 5.2,
     anchors: KAYKIT_ANCHORS,
     clips: [
-      { clip: /^Spawn_Air$/i, from: 1.0, to: 2.4 },
-      { clip: /^Throw$/i, from: 2.5, to: 3.5 },
+      { clip: /^Spawn_Air$/i, from: 1.0, to: 2.2 },
+      { clip: /^DaggerFlurry$/, from: 2.2, to: 5.2 },
     ],
     keys: [
       [0.3, { s: 1 }],
@@ -502,7 +497,9 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     bursts: [
       { fx: "shadow", at: 0.3, from: "feet", amount: 1.2 },
       { fx: "shadow", at: 0.95, from: "center" },
-      { fx: "arrow", at: 2.95, from: "hand", dir: [0.25, 0.05, 1] },
+      { fx: "sparkles", at: 2.92, from: "hand", amount: 0.4 },
+      { fx: "sparkles", at: 3.27, from: "handLeft", amount: 0.4 },
+      { fx: "shadow", at: 3.6, from: "hand", amount: 0.6 },
     ],
   },
 };

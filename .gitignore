@@ -12,3 +12,5 @@ agent/
 docs/
 graphify-out/
 CLAUDE.md
+# creature render snapshots (npm run render:creature)
+renders/

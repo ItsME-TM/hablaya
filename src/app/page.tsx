@@ -6,7 +6,7 @@ import { LESSONS, UNITS } from "@/data/lessons";
 import { shownBadges } from "@/lib/badges";
 import { TALK_ENABLED } from "@/lib/features";
 import { GAMES } from "@/lib/games";
-import { addDays, countLabel, lastWeek, levelInfo, streakFrom, todayRef } from "@/lib/progress";
+import { addDays, countLabel, lastWeek, levelInfo, petMood, streakFrom, todayRef } from "@/lib/progress";
 import { LolaRoast } from "@/components/LolaRoast";
 import { PrefsSync, SnapshotSync } from "@/components/PrefsSync";
 import { CountUp } from "@/components/CountUp";
@@ -21,6 +21,11 @@ import { MonthlyChallenge } from "@/components/MonthlyChallenge";
 import { LeagueResult } from "@/components/LeagueResult";
 import { Avatar } from "@/components/Avatar";
 import { loadMyLook } from "@/lib/avatarServer";
+import { PetCard } from "@/components/PetCard";
+import { cosmeticById } from "@/lib/avatar";
+
+/** Height of the pet card on Home (smaller than on Profile: Home has a lot to show). */
+const HOME_PET_HEIGHT = 200;
 
 export default async function Home() {
   const { supabase, user } = await getUser();
@@ -131,6 +136,16 @@ export default async function Home() {
           <span className="text-3xl">▶</span>
         </Link>
       </div>
+
+      {/* The learner's 3D pet and today's mood (hidden when they have no 3D hero). */}
+      <PetCard
+        heroId={myLook.hero}
+        level={lvl.level}
+        mood={petMood(todayXp, goal)}
+        height={HOME_PET_HEIGHT}
+        title={cosmeticById(myLook.hero)?.title ?? "Your pet"}
+        dress={{ gearRight: myLook.gearRight, gearLeft: myLook.gearLeft, back: myLook.back, tint: myLook.tint, headgear: myLook.headgear, cape: myLook.cape }}
+      />
 
       {/* Streak week */}
       <section className="card mt-4 p-4">

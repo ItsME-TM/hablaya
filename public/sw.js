@@ -2,7 +2,7 @@
 // v3: page-data requests (RSC) are left to the browser, and page loads give up on a slow network after
 // a few seconds, so a hung request can never freeze in-app navigation.
 // v5: updated 3D dragon, new creatures, gear, and Draco WASM decoder cached for fast loads.
-const CACHE = "hablaya-v5";
+const CACHE = "hablaya-v6"; // v6: lighter creature models (same file names)
 /** At most this many lesson pages are kept per request from the Learn page. */
 const MAX_PRECACHE_PAGES = 10;
 const SHELL = ["/", "/learn", "/review", "/manifest.webmanifest", "/icons/icon-192.png"];

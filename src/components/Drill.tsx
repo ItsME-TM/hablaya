@@ -15,6 +15,7 @@ import { quip, moodFor, type Mood, type Sass } from "@/lib/lola";
 import type { Badge } from "@/lib/badges";
 import type { Exercise } from "@/lib/exercises";
 import { Lola } from "@/components/Lola";
+import { LessonBuddy } from "@/components/LessonBuddy";
 import { MemoryHooks } from "@/components/MemoryHooks";
 import { Sheet } from "@/components/Sheet";
 import { CountUp } from "@/components/CountUp";
@@ -128,6 +129,8 @@ export function Drill({
   const [scores, setScores] = useState<number[]>([]);
   const [xpEarned, setXpEarned] = useState(0);
   const [hearts, setHearts] = useState(startHearts);
+  /** The pet in the corner reacts to each answer (the key changes on every answer). */
+  const [buddy, setBuddy] = useState<{ how: "happy" | "sad"; key: number }>({ how: "happy", key: 0 });
   const [saveState, setSaveState] = useState<"queued" | "rejected" | null>(null);
   const [finish, setFinish] = useState<Finish | null>(null);
   const [xpPops, setXpPops] = useState<number[]>([]);
@@ -261,6 +264,7 @@ export function Drill({
       line: quip(passed ? "correct" : score >= 50 ? "close" : "wrong", sass),
     });
     setScores((s) => [...s, score]);
+    setBuddy((previous) => ({ how: passed ? "happy" : "sad", key: previous.key + 1 }));
     setXpEarned((x) => x + (passed ? XP.correct : XP.tried) * xpMultiplier);
     if (passed) {
       const newCombo = combo + 1;
@@ -488,6 +492,7 @@ export function Drill({
 
   return (
     <div className={result ? "pb-64" : ""}>
+      <LessonBuddy reaction={buddy.how} reactionKey={buddy.key} />
       <header className="flex items-center gap-3">
         <button type="button" onClick={askToQuit} className="text-2xl leading-none text-muted" aria-label="Quit">
           ✕
