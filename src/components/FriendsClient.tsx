@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { supabaseClient } from "@/lib/supabase/lazy";
 import { localDay } from "@/lib/progress";
 import { FRIEND_QUEST_GEMS, FRIEND_QUEST_XP } from "@/lib/rewards";
 import { callRewardRpc } from "@/lib/rewardRpc";
@@ -33,17 +33,19 @@ export function FriendsClient({ code }: { code: string }) {
   const [looks, setLooks] = useState<Map<string, AvatarLook>>(() => new Map());
 
   const load = useCallback(() => {
-    createClient()
-      .rpc("friend_list", { p_today: localDay() })
-      .then(({ data }) => setFriends((data ?? []) as Friend[]));
-    // Friends' avatars (migration 0006); before it everyone shows the default look.
-    createClient()
-      .rpc("friend_avatars")
-      .then(({ data, error }) => {
-        if (error) return;
-        const rows = (data ?? []) as { friend_id: string; look: unknown }[];
-        setLooks(new Map(rows.map((row) => [row.friend_id, normalizeLook(row.look)])));
-      });
+    supabaseClient().then((supabase) => {
+      supabase
+        .rpc("friend_list", { p_today: localDay() })
+        .then(({ data }) => setFriends((data ?? []) as Friend[]));
+      // Friends' avatars (migration 0006); before it everyone shows the default look.
+      supabase
+        .rpc("friend_avatars")
+        .then(({ data, error }) => {
+          if (error) return;
+          const rows = (data ?? []) as { friend_id: string; look: unknown }[];
+          setLooks(new Map(rows.map((row) => [row.friend_id, normalizeLook(row.look)])));
+        });
+    });
   }, []);
   useEffect(load, [load]);
 
@@ -64,7 +66,7 @@ export function FriendsClient({ code }: { code: string }) {
 
   async function remove(friend: Friend) {
     if (!window.confirm(`Remove ${friend.name} from your friends?`)) return;
-    await createClient().rpc("remove_friend", { p_friend: friend.friend_id });
+    await (await supabaseClient()).rpc("remove_friend", { p_friend: friend.friend_id });
     load();
   }
 

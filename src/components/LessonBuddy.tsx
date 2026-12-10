@@ -4,7 +4,7 @@ import { HeroStage } from "@/components/HeroStage";
 import type { HeroReaction } from "@/components/Hero3D";
 import { heroModel } from "@/data/heroes";
 import { loadMyLook } from "@/lib/avatarServer";
-import { createClient } from "@/lib/supabase/client";
+import { supabaseClient } from "@/lib/supabase/lazy";
 
 /** Remembers the learner's hero and level on this device, so the buddy shows at once next time. */
 const PET_STORAGE_KEY = "hablaya.pet";
@@ -38,7 +38,8 @@ export function LessonBuddy({ reaction, reactionKey }: { reaction?: HeroReaction
     const saved = readPet();
     if (saved) setPet(saved);
     let cancelled = false;
-    loadMyLook(createClient())
+    supabaseClient()
+      .then(loadMyLook)
       .then((look) => {
         if (cancelled || !look.hero) return;
         const fresh = { hero: look.hero, level: saved?.level };

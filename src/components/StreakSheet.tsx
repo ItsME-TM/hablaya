@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { supabaseClient } from "@/lib/supabase/lazy";
 import { STREAK_MILESTONES, addMonths, countLabel, longestStreak, monthGrid } from "@/lib/progress";
 import { BADGES } from "@/lib/badges";
 import { haptic } from "@/lib/haptics";
@@ -62,11 +62,13 @@ export function StreakSheet({
   useEffect(() => {
     if (!open || loaded.current) return;
     loaded.current = true;
-    createClient()
-      .from("daily_activity")
-      .select("day, xp, seconds, frozen")
-      .order("day")
-      .then(({ data }) => data && setRows(data as ActivityDay[]));
+    supabaseClient().then((supabase) =>
+      supabase
+        .from("daily_activity")
+        .select("day, xp, seconds, frozen")
+        .order("day")
+        .then(({ data }) => data && setRows(data as ActivityDay[])),
+    );
   }, [open]);
 
   const byDay = useMemo(() => new Map(rows.map((r) => [r.day, r])), [rows]);

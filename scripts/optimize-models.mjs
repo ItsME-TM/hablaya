@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+/*
+ * Shrinks the hero and gear models in public/models in place (run after adding or replacing a model):
+ *   node scripts/optimize-models.mjs            # every model that isn't compressed yet
+ *   node scripts/optimize-models.mjs a.glb ...  # just these files
+ *
+ * - Shared animation packs (SHARED_ANIMATION_FILES) keep only their skeleton and clips: the mannequin mesh in them
+ *   is never drawn (Hero3D only reads their clips).
+ * - Clips are resampled (keys that a straight line between neighbours already gives are dropped: no visible change).
+ * - Geometry and clips are packed with EXT_meshopt_compression (Hero3D's loader has the decoder). Vertex data is
+ *   quantized at high precision; mesh and bone names are kept, so dressing and showcase anchors still find them.
+ * - Files that already use Draco (the rigged creatures, rebuilt by their own scripts) or meshopt are skipped.
+ */
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { NodeIO } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { dedup, meshopt, prune, resample } from "@gltf-transform/functions";
+import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+
+const ROOT = path.resolve(import.meta.dirname, "..", "public", "models");
+const ANIMATION_PACKS = new Set(["animations.glb", "animations-movement.glb"]);
+const SKIP_EXTENSIONS = ["KHR_draco_mesh_compression", "EXT_meshopt_compression"];
+
+await MeshoptDecoder.ready;
+await MeshoptEncoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
+  "meshopt.decoder": MeshoptDecoder,
+  "meshopt.encoder": MeshoptEncoder,
+});
+
+const files =
+  process.argv.length > 2
+    ? process.argv.slice(2).map((file) => path.resolve(file))
+    : ["heroes", "gear"].flatMap((folder) =>
+        readdirSync(path.join(ROOT, folder))
+          .filter((name) => name.endsWith(".glb"))
+          .map((name) => path.join(ROOT, folder, name)),
+      );
+
+/** The extensions a .glb uses, read from its JSON chunk (without decoding it). */
+function extensionsUsed(file) {
+  const data = readFileSync(file);
+  const length = data.readUInt32LE(12);
+  return JSON.parse(data.subarray(20, 20 + length).toString("utf8")).extensionsUsed ?? [];
+}
+
+let before = 0;
+let after = 0;
+for (const file of files) {
+  if (extensionsUsed(file).some((name) => SKIP_EXTENSIONS.includes(name))) {
+    console.log(`skip  ${path.relative(ROOT, file)} (already compressed)`);
+    continue;
+  }
+  const size = readFileSync(file).byteLength;
+  const document = await io.read(file);
+
+  if (ANIMATION_PACKS.has(path.basename(file))) {
+    for (const node of document.getRoot().listNodes()) {
+      node.setMesh(null);
+      node.setSkin(null);
+    }
+  }
+  await document.transform(
+    dedup(),
+    resample(),
+    // Keep empty leaf nodes: bones and gear sockets with nothing under them are still looked up by name.
+    prune({ keepLeaves: true, keepAttributes: true }),
+    meshopt({ encoder: MeshoptEncoder, level: "medium" }),
+  );
+  const bytes = await io.writeBinary(document);
+  await io.write(file, document);
+  before += size;
+  after += bytes.byteLength;
+  console.log(`${(size / 1024).toFixed(0).padStart(6)} KB -> ${(bytes.byteLength / 1024).toFixed(0).padStart(5)} KB  ${path.relative(ROOT, file)}`);
+}
+console.log(`total ${(before / 1024).toFixed(0)} KB -> ${(after / 1024).toFixed(0)} KB`);

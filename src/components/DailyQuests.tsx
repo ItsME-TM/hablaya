@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { supabaseClient } from "@/lib/supabase/lazy";
 import { localDay } from "@/lib/progress";
 import { allQuestsDone, questProgress, questStatsFrom, questsFor, type QuestStats } from "@/lib/daily";
 import { QUEST_CHEST_GEMS } from "@/lib/rewards";
@@ -35,7 +35,16 @@ export function DailyQuests({ chestReady = false }: { chestReady?: boolean }) {
   const quests = questsFor(day);
 
   useEffect(() => {
-    const supabase = createClient();
+    let cancelled = false;
+    supabaseClient().then((supabase) => {
+      if (!cancelled) loadQuests(supabase);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [day, chestReady]);
+
+  function loadQuests(supabase: Awaited<ReturnType<typeof supabaseClient>>) {
     const since = localMidnight().toISOString();
     Promise.all([
       supabase.from("daily_activity").select("xp, seconds, lessons").eq("day", day).maybeSingle(),
@@ -53,7 +62,7 @@ export function DailyQuests({ chestReady = false }: { chestReady?: boolean }) {
         .maybeSingle()
         .then(({ data, error }) => setChest(error ? "unknown" : data ? "opened" : "closed"));
     }
-  }, [day, chestReady]);
+  }
 
   const allDone = !!stats && allQuestsDone(quests, stats);
 

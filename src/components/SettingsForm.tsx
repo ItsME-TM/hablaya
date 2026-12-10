@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { supabaseClient } from "@/lib/supabase/lazy";
 import { getPrefs, savePrefs, speak, useSpanishVoices } from "@/lib/speech";
 import { DAILY_GOALS } from "@/lib/progress";
 import { haptic, hapticsEnabled, hapticsSupported, setHapticsEnabled } from "@/lib/haptics";
@@ -66,7 +66,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
     setS(next);
     setStatus("saving");
     savePrefs({ lang: next.spanish_variety, rate: next.voice_rate });
-    const supabase = createClient();
+    const supabase = await supabaseClient();
     const { data } = await supabase.auth.getUser();
     if (!data.user) return setStatus("error");
     const { error } = await supabase.from("profiles").update(patch).eq("id", data.user.id);
@@ -75,7 +75,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   }
 
   async function signOut() {
-    await createClient().auth.signOut();
+    await (await supabaseClient()).auth.signOut();
     router.push("/login");
     router.refresh();
   }
