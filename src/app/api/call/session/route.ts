@@ -1,24 +1,23 @@
-import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/supabase/server";
 import { SCENARIOS, TUTOR } from "@/data/lessons";
 import { missionFor } from "@/data/missions";
 import { baseTalkLevel } from "@/lib/talkLevel";
-import { CALL_DEFAULTS, buildCallInstructions, buildCallSession } from "@/lib/callConfig";
+import { CALL_DEFAULTS, GEMINI_TOKEN_URL, buildCallInstructions, buildCallSetup, buildTokenRequest, liveSocketUrl } from "@/lib/callConfig";
 import { readJson } from "@/lib/validate";
 
 /**
- * Starts a live call (test): makes a short-lived OpenAI key with Lola's session already set up, and returns it
- * to the browser, which then connects to OpenAI directly over WebRTC. The real API key never leaves the server,
- * and no audio goes through this function, so Vercel's time limits don't matter for the call itself.
+ * Starts a live call (test): makes a single-use Gemini token with Lola's session locked in, and returns the
+ * WebSocket address to the browser, which then talks to Gemini directly. The real API key never leaves the
+ * server, and no audio goes through this function, so Vercel's time limits don't matter for the call itself.
  */
 export async function POST(req: Request) {
   const { supabase, user } = await getUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
 
-  const key = process.env.OPENAI_API_KEY;
+  const key = process.env.GEMINI_API_KEY;
   if (!key) {
-    return NextResponse.json({ error: "Live calls need OPENAI_API_KEY in Vercel. Add it, then redeploy." }, { status: 501 });
+    return NextResponse.json({ error: "Live calls need GEMINI_API_KEY in Vercel. Add it, then redeploy." }, { status: 501 });
   }
 
   const body = await readJson(req);
@@ -42,45 +41,36 @@ export async function POST(req: Request) {
     weakList: (weak ?? []).map((w) => w.term).join(", ") || "none yet",
     mission: missionFor(scenario.id),
   });
-  const model = process.env.OPENAI_REALTIME_MODEL || CALL_DEFAULTS.model;
-  const voice = process.env.OPENAI_REALTIME_VOICE || CALL_DEFAULTS.voice;
+  const model = process.env.GEMINI_LIVE_MODEL || CALL_DEFAULTS.model;
+  const voice = process.env.GEMINI_LIVE_VOICE || CALL_DEFAULTS.voice;
+  const setup = buildCallSetup({ model, voice, instructions });
 
-  const res = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
+  const res = await fetch(GEMINI_TOKEN_URL, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-      // A stable, hashed user id, so OpenAI can tell users apart for abuse checks without seeing who they are.
-      "OpenAI-Safety-Identifier": createHash("sha256").update(user.id).digest("hex"),
-    },
-    body: JSON.stringify({ session: buildCallSession({ model, voice, instructions }) }),
+    headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify(buildTokenRequest(setup)),
     signal: AbortSignal.timeout(15_000),
   }).catch((err: unknown) => {
-    console.error("[call] client secret request failed:", err);
+    console.error("[call] token request failed:", err);
     return null;
   });
 
-  if (!res) return NextResponse.json({ error: "Couldn't reach OpenAI. Try again." }, { status: 502 });
+  if (!res) return NextResponse.json({ error: "Couldn't reach Gemini. Try again." }, { status: 502 });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    console.error(`[call] OpenAI ${res.status}: ${text.slice(0, 500)}`);
+    console.error(`[call] Gemini ${res.status}: ${text.slice(0, 500)}`);
     const why =
-      res.status === 401
-        ? "OpenAI didn't accept the API key."
+      res.status === 400 || res.status === 401 || res.status === 403
+        ? "Gemini didn't accept the API key or the call settings."
         : res.status === 429
-          ? "OpenAI's limit or credit balance is used up."
-          : `OpenAI said no (${res.status}).`;
+          ? "Gemini's free limit is used up for now."
+          : `Gemini said no (${res.status}).`;
     return NextResponse.json({ error: `${why} The call couldn't start.` }, { status: 502 });
   }
 
-  const data = await res.json();
-  const value: unknown = data?.value;
-  if (typeof value !== "string") return NextResponse.json({ error: "OpenAI sent no call key." }, { status: 502 });
+  const data = await res.json().catch(() => null);
+  const token: unknown = data?.name;
+  if (typeof token !== "string") return NextResponse.json({ error: "Gemini sent no call token." }, { status: 502 });
 
-  return NextResponse.json({
-    value,
-    model,
-    level,
-    transcribeModel: process.env.OPENAI_TRANSCRIBE_MODEL || CALL_DEFAULTS.transcribeModel,
-  });
+  return NextResponse.json({ url: liveSocketUrl(token), model: setup.model, level });
 }

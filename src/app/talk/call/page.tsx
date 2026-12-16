@@ -5,42 +5,86 @@ import { SCENARIOS, SCENARIO_GROUPS, TUTOR } from "@/data/lessons";
 import { Lola } from "@/components/Lola";
 import { haptic } from "@/lib/haptics";
 import { stopSpeaking } from "@/lib/speech";
-import { CALL_MAX_MS, averageMs, secondsLabel } from "@/lib/callConfig";
+import {
+  CALL_MAX_MS,
+  MIC_RATE,
+  VOICE_RATE,
+  averageMs,
+  base64ToPcm16,
+  bytesToBase64,
+  pcm16ToFloat,
+  rms,
+  secondsLabel,
+  toPcm16,
+} from "@/lib/callConfig";
 import { TALK_LEVEL_NAMES, type TalkLevel } from "@/lib/talkLevel";
 
 /**
- * Live call with Profe Lola (test). The phone connects straight to OpenAI's realtime voice over WebRTC, like a
- * video call without video: Lola hears you as you speak, answers in her own voice, and you can cut in while she
- * talks. Our server only hands out a short-lived key (api/call/session). Nothing is saved yet.
+ * Live call with Profe Lola (test). The phone talks straight to Google Gemini's live voice over a WebSocket,
+ * like a phone call: Lola hears you as you speak, answers in her own voice, and you can cut in while she talks.
+ * Our server only hands out a single-use token (api/call/session). Nothing is saved yet.
  */
 
 type Line = { key: string; who: "you" | "lola"; text: string };
 type Phase = "pick" | "connecting" | "live" | "ended";
-type Status = "listening" | "hearing" | "thinking" | "speaking";
-type Call = { pc: RTCPeerConnection; dc: RTCDataChannel; stream: MediaStream; audio: HTMLAudioElement; timers: number[] };
-/** The fields we read from OpenAI's realtime events. */
-type ServerEvent = {
-  type: string;
-  item_id?: string;
-  response_id?: string;
-  delta?: string;
-  transcript?: string;
-  error?: { message?: string; event_id?: string };
-  response?: { status?: string; status_details?: { error?: { message?: string } } };
+type Status = "listening" | "thinking" | "speaking";
+type Call = {
+  ws: WebSocket;
+  ctx: AudioContext;
+  stream: MediaStream;
+  mic: AudioWorkletNode | null;
+  sources: Set<AudioBufferSourceNode>;
+  nextPlayAt: number;
+  timers: number[];
+};
+/** The fields we read from the Live API's server messages. */
+type ServerMessage = {
+  setupComplete?: object;
+  serverContent?: {
+    modelTurn?: { parts?: { inlineData?: { mimeType?: string; data?: string } }[] };
+    inputTranscription?: { text?: string };
+    outputTranscription?: { text?: string };
+    interrupted?: boolean;
+    turnComplete?: boolean;
+  };
+  goAway?: { timeLeft?: string };
 };
 
-const CAPTIONS_EVENT = "captions-on";
+/** Hands the microphone's raw samples to the page, about every 3 ms. */
+const MIC_WORKLET = `class MicTap extends AudioWorkletProcessor {
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (ch) this.port.postMessage(ch.slice(0));
+    return true;
+  }
+}
+registerProcessor("mic-tap", MicTap);`;
+
+/** Send the microphone in ~100 ms pieces. */
+const SEND_EVERY = MIC_RATE / 10;
+/** Louder than this counts as the learner talking (for the answer-time readout). */
+const TALKING_RMS = 0.02;
+
+function stopPlayback(call: Call) {
+  call.sources.forEach((s) => {
+    try {
+      s.stop();
+    } catch {}
+  });
+  call.sources.clear();
+  call.nextPlayAt = 0;
+}
 
 function closeCall(call: Call | null) {
   if (!call) return;
   call.timers.forEach((t) => window.clearTimeout(t));
   try {
-    call.dc.close();
+    call.ws.close();
   } catch {}
-  call.pc.getSenders().forEach((s) => s.track?.stop());
-  call.pc.close();
+  stopPlayback(call);
+  call.mic?.disconnect();
   call.stream.getTracks().forEach((t) => t.stop());
-  call.audio.srcObject = null;
+  call.ctx.close().catch(() => {});
 }
 
 export default function CallPage() {
@@ -49,7 +93,6 @@ export default function CallPage() {
   const [status, setStatus] = useState<Status>("listening");
   const [lines, setLines] = useState<Line[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [captionsOff, setCaptionsOff] = useState(false);
   const [muted, setMuted] = useState(false);
   const [level, setLevel] = useState<TalkLevel | null>(null);
   const [connectMs, setConnectMs] = useState<number | null>(null);
@@ -57,8 +100,14 @@ export default function CallPage() {
   const [elapsed, setElapsed] = useState(0);
 
   const callRef = useRef<Call | null>(null);
-  /** When the learner stopped talking, so we can time how long Lola takes to answer. */
-  const stoppedAt = useRef<number | null>(null);
+  /** Last time the learner's mic was loud, and whether they spoke since Lola's last answer. */
+  const lastLoudAt = useRef(0);
+  const spokeSinceReply = useRef(false);
+  /** Lola is mid-answer (first audio received, turn not finished yet). */
+  const replying = useRef(false);
+  /** Who the newest caption line belongs to, so new words join it or start a new line. */
+  const openLine = useRef<{ who: Line["who"]; key: string } | null>(null);
+  const lineCount = useRef(0);
   const startedAt = useRef(0);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -85,97 +134,120 @@ export default function CallPage() {
   }, [lines]);
 
   function hangUp(reason?: string) {
-    closeCall(callRef.current);
+    const call = callRef.current;
     callRef.current = null;
-    stoppedAt.current = null;
+    closeCall(call);
     setPhase("ended");
     if (reason) setError(reason);
     haptic("micOff");
   }
 
-  function replyStarted() {
-    if (stoppedAt.current === null) return;
-    const ms = performance.now() - stoppedAt.current;
-    stoppedAt.current = null;
-    setWaits((w) => [...w, ms]);
-  }
-
-  function upsertLine(key: string, who: Line["who"], update: (old: string) => string) {
+  function addCaption(who: Line["who"], text: string) {
+    if (!text) return;
+    let key = openLine.current?.who === who ? openLine.current.key : null;
+    if (!key) {
+      key = `${who}-${lineCount.current++}`;
+      openLine.current = { who, key };
+    }
+    const k = key;
     setLines((prev) => {
-      const i = prev.findIndex((l) => l.key === key);
-      if (i === -1) return [...prev, { key, who, text: update("") }];
+      const i = prev.findIndex((l) => l.key === k);
+      if (i === -1) return [...prev, { key: k, who, text: text.trimStart() }];
       const next = prev.slice();
-      next[i] = { ...next[i], text: update(next[i].text) };
+      next[i] = { ...next[i], text: next[i].text + text };
       return next;
     });
   }
 
-  function onEvent(ev: ServerEvent) {
-    switch (ev.type) {
-      case "input_audio_buffer.speech_started":
-        stoppedAt.current = null;
-        setStatus("hearing");
-        break;
-      case "input_audio_buffer.speech_stopped":
-        stoppedAt.current = performance.now();
-        setStatus("thinking");
-        break;
-      case "input_audio_buffer.committed":
-        // Holds the learner's place in the transcript until their words are written out.
-        if (ev.item_id) upsertLine(ev.item_id, "you", (t) => t || "…");
-        break;
-      case "conversation.item.input_audio_transcription.completed":
-        if (ev.item_id) upsertLine(ev.item_id, "you", () => (ev.transcript ?? "").trim() || "…");
-        break;
-      case "conversation.item.input_audio_transcription.failed":
-        if (ev.item_id) upsertLine(ev.item_id, "you", (t) => (t && t !== "…" ? t : "(couldn't write this down)"));
-        break;
-      case "response.output_audio_transcript.delta": {
-        replyStarted();
-        const key = ev.response_id ?? ev.item_id ?? "lola";
-        upsertLine(key, "lola", (t) => t + (ev.delta ?? ""));
-        break;
-      }
-      case "response.output_audio_transcript.done": {
-        const key = ev.response_id ?? ev.item_id ?? "lola";
-        if (ev.transcript) upsertLine(key, "lola", () => ev.transcript!);
-        break;
-      }
-      case "output_audio_buffer.started":
-        replyStarted();
-        setStatus("speaking");
-        break;
-      case "output_audio_buffer.stopped":
-      case "output_audio_buffer.cleared":
-        setStatus("listening");
-        break;
-      case "response.done":
-        if (ev.response?.status === "failed") {
-          setError(ev.response.status_details?.error?.message || "Lola couldn't answer that turn.");
+  function playAudio(call: Call, b64: string) {
+    const samples = pcm16ToFloat(base64ToPcm16(b64));
+    if (samples.length === 0) return;
+    const buffer = call.ctx.createBuffer(1, samples.length, VOICE_RATE);
+    buffer.getChannelData(0).set(samples);
+    const src = call.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(call.ctx.destination);
+    const at = Math.max(call.ctx.currentTime + 0.02, call.nextPlayAt);
+    src.start(at);
+    call.nextPlayAt = at + buffer.duration;
+    call.sources.add(src);
+    src.onended = () => {
+      call.sources.delete(src);
+      if (call.sources.size === 0 && !replying.current && callRef.current === call) setStatus("listening");
+    };
+  }
+
+  function onMessage(call: Call, msg: ServerMessage) {
+    if (msg.setupComplete) {
+      // Lola opens the scene.
+      call.ws.send(
+        JSON.stringify({
+          clientContent: {
+            turns: [{ role: "user", parts: [{ text: "(The learner just joined the call. Start the scene now.)" }] }],
+            turnComplete: true,
+          },
+        }),
+      );
+      startedAt.current = Date.now();
+      setPhase("live");
+      haptic("micOn");
+      call.timers.push(window.setTimeout(() => hangUp("The test call ends after 10 minutes."), CALL_MAX_MS));
+      return;
+    }
+    if (msg.goAway) return;
+    const sc = msg.serverContent;
+    if (!sc) return;
+
+    if (sc.interrupted) {
+      // The learner cut in: drop whatever Lola still had queued.
+      stopPlayback(call);
+      replying.current = false;
+      setStatus("listening");
+    }
+    for (const part of sc.modelTurn?.parts ?? []) {
+      const data = part.inlineData?.data;
+      if (!data || !part.inlineData?.mimeType?.startsWith("audio/")) continue;
+      if (!replying.current) {
+        replying.current = true;
+        if (spokeSinceReply.current && lastLoudAt.current) {
+          const ms = performance.now() - lastLoudAt.current;
+          setWaits((w) => [...w, ms]);
         }
-        break;
-      case "error":
-        if (ev.error?.event_id === CAPTIONS_EVENT) setCaptionsOff(true);
-        else setError(ev.error?.message || "Something went wrong on the call.");
-        break;
+        spokeSinceReply.current = false;
+      }
+      setStatus("speaking");
+      playAudio(call, data);
+    }
+    if (sc.inputTranscription?.text) {
+      addCaption("you", sc.inputTranscription.text);
+      if (!replying.current) setStatus("thinking");
+    }
+    if (sc.outputTranscription?.text) addCaption("lola", sc.outputTranscription.text);
+    if (sc.turnComplete) {
+      replying.current = false;
+      if (call.sources.size === 0) setStatus("listening");
     }
   }
 
   async function startCall(id: string) {
-    // Everything that needs the tap happens first: the audio element and the microphone.
+    // Everything that needs the tap happens first: the audio output and the microphone.
     stopSpeaking();
-    const audio = new Audio();
-    audio.autoplay = true;
+    const ctx = new AudioContext();
+    void ctx.resume();
     setScenarioId(id);
     setPhase("connecting");
     setLines([]);
     setWaits([]);
     setError(null);
-    setCaptionsOff(false);
     setMuted(false);
     setConnectMs(null);
     setElapsed(0);
     setStatus("listening");
+    openLine.current = null;
+    replying.current = false;
+    spokeSinceReply.current = false;
+    lastLoudAt.current = 0;
+    startedAt.current = 0;
     const t0 = performance.now();
 
     let stream: MediaStream;
@@ -184,6 +256,7 @@ export default function CallPage() {
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
     } catch {
+      void ctx.close();
       setPhase("ended");
       setError("Microphone permission was denied, so the call can't start.");
       return;
@@ -196,59 +269,83 @@ export default function CallPage() {
         body: JSON.stringify({ scenarioId: id }),
       });
       const session = await res.json().catch(() => ({}));
-      if (!res.ok || typeof session.value !== "string") throw new Error(session.error || "The call couldn't start.");
+      if (!res.ok || typeof session.url !== "string") throw new Error(session.error || "The call couldn't start.");
       setLevel(session.level ?? null);
 
-      const pc = new RTCPeerConnection();
-      pc.ontrack = (e) => {
-        audio.srcObject = e.streams[0];
-        audio.play().catch(() => {});
-      };
-      pc.addTrack(stream.getAudioTracks()[0], stream);
-      const dc = pc.createDataChannel("oai-events");
-      const call: Call = { pc, dc, stream, audio, timers: [] };
+      // Microphone -> 16 kHz PCM pieces.
+      const moduleUrl = URL.createObjectURL(new Blob([MIC_WORKLET], { type: "application/javascript" }));
+      await ctx.audioWorklet.addModule(moduleUrl);
+      URL.revokeObjectURL(moduleUrl);
+      const mic = new AudioWorkletNode(ctx, "mic-tap");
+      const silent = ctx.createGain();
+      silent.gain.value = 0;
+      ctx.createMediaStreamSource(stream).connect(mic).connect(silent).connect(ctx.destination);
+
+      const ws = new WebSocket(session.url);
+      // Binary frames as ArrayBuffers, decoded on the spot, so audio pieces stay in order.
+      ws.binaryType = "arraybuffer";
+      const call: Call = { ws, ctx, stream, mic, sources: new Set(), nextPlayAt: 0, timers: [] };
       callRef.current = call;
 
-      dc.onmessage = (e) => {
-        try {
-          onEvent(JSON.parse(e.data) as ServerEvent);
-        } catch {}
-      };
-      dc.onopen = () => {
-        // Captions of what the learner says. If OpenAI refuses this setting, the call still works without them.
-        dc.send(
+      let pending: Int16Array[] = [];
+      let pendingLen = 0;
+      mic.port.onmessage = (e: MessageEvent<Float32Array>) => {
+        if (callRef.current !== call || ws.readyState !== WebSocket.OPEN || !startedAt.current) return;
+        const chunk = e.data;
+        if (call.sources.size === 0 && rms(chunk) > TALKING_RMS) {
+          lastLoudAt.current = performance.now();
+          spokeSinceReply.current = true;
+        }
+        const pcm = toPcm16(chunk, ctx.sampleRate);
+        pending.push(pcm);
+        pendingLen += pcm.length;
+        if (pendingLen < SEND_EVERY) return;
+        const all = new Int16Array(pendingLen);
+        let o = 0;
+        for (const p of pending) {
+          all.set(p, o);
+          o += p.length;
+        }
+        pending = [];
+        pendingLen = 0;
+        ws.send(
           JSON.stringify({
-            type: "session.update",
-            event_id: CAPTIONS_EVENT,
-            session: { type: "realtime", audio: { input: { transcription: { model: session.transcribeModel } } } },
+            realtimeInput: {
+              audio: { mimeType: `audio/pcm;rate=${MIC_RATE}`, data: bytesToBase64(new Uint8Array(all.buffer)) },
+            },
           }),
         );
-        dc.send(JSON.stringify({ type: "response.create" })); // Lola opens the scene
-        setConnectMs(performance.now() - t0);
-        startedAt.current = Date.now();
-        setPhase("live");
-        haptic("micOn");
-        call.timers.push(window.setTimeout(() => hangUp("The test call ends after 10 minutes."), CALL_MAX_MS));
-      };
-      pc.onconnectionstatechange = () => {
-        if (callRef.current !== call) return;
-        if (pc.connectionState === "failed") hangUp("The call dropped. Check your connection and try again.");
       };
 
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      const answer = await fetch("https://api.openai.com/v1/realtime/calls", {
-        method: "POST",
-        body: offer.sdp,
-        headers: { Authorization: `Bearer ${session.value}`, "Content-Type": "application/sdp" },
-      });
-      if (!answer.ok) throw new Error(`OpenAI didn't accept the call (${answer.status}).`);
-      await pc.setRemoteDescription({ type: "answer", sdp: await answer.text() });
+      ws.onopen = () => {
+        setConnectMs(performance.now() - t0);
+        // The token already holds Lola's settings; the setup message only names the model.
+        ws.send(JSON.stringify({ setup: { model: session.model } }));
+      };
+      const decoder = new TextDecoder();
+      ws.onmessage = (e: MessageEvent<string | ArrayBuffer>) => {
+        if (callRef.current !== call) return;
+        try {
+          const text = typeof e.data === "string" ? e.data : decoder.decode(e.data);
+          onMessage(call, JSON.parse(text) as ServerMessage);
+        } catch {}
+      };
+      ws.onclose = (e) => {
+        if (callRef.current !== call) return;
+        haptic("error");
+        hangUp(
+          e.code === 1000
+            ? "Lola ended the call."
+            : `The call dropped${e.reason ? `: ${e.reason}` : ` (code ${e.code})`}. Try again.`,
+        );
+      };
     } catch (err) {
       haptic("error");
-      closeCall(callRef.current);
+      const call = callRef.current;
       callRef.current = null;
+      closeCall(call);
       stream.getTracks().forEach((t) => t.stop());
+      void ctx.close().catch(() => {});
       setPhase("ended");
       setError(err instanceof Error ? err.message : "The call couldn't start.");
     }
@@ -293,8 +390,8 @@ export default function CallPage() {
           </section>
         ))}
         <p className="mt-4 text-xs text-muted">
-          Test version: uses OpenAI credit (roughly $0.03 to $0.05 a minute), hangs up after 10 minutes and doesn&apos;t save
-          the conversation yet.
+          Test version: uses Google Gemini&apos;s free live voice, hangs up after 10 minutes and doesn&apos;t save the
+          conversation yet.
         </p>
       </div>
     );
@@ -315,9 +412,7 @@ export default function CallPage() {
             ? `${TUTOR.name} is talking (you can cut in)`
             : status === "thinking"
               ? `${TUTOR.name} is answering…`
-              : status === "hearing"
-                ? "Listening…"
-                : "Your turn: just speak";
+              : "Your turn: just speak";
 
   return (
     <div className="flex flex-col">
@@ -365,7 +460,6 @@ export default function CallPage() {
             <div className={`rounded-2xl px-4 py-2.5 ${l.who === "you" ? "bg-terra text-white" : "card"}`}>{l.text}</div>
           </div>
         ))}
-        {captionsOff && <p className="text-center text-xs text-muted">Your words aren&apos;t being written down on this call.</p>}
         {error && <p className="text-center text-sm text-terra">{error}</p>}
         <div ref={bottom} />
       </div>

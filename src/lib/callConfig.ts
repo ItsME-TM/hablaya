@@ -1,7 +1,8 @@
 /**
- * Live call with Profe Lola (test): the phone talks straight to OpenAI's realtime voice over WebRTC.
- * The server only mints a short-lived key with the session set up here (persona, scene, level), so
- * audio never passes through Vercel and nothing waits on speech-to-text -> chat -> text-to-speech.
+ * Live call with Profe Lola (test): the phone talks straight to Google Gemini's live voice (Live API) over a
+ * WebSocket. The server only mints a short-lived, single-use token with the session locked in (persona, scene,
+ * level), so the real API key and audio never pass through Vercel, and nothing waits on
+ * speech-to-text -> chat -> text-to-speech. Gemini's live voice models are free on Google's free tier.
  *
  * Pure helpers, so the unit tests (plain Node) can load this file.
  */
@@ -9,19 +10,25 @@ import { levelRules, type TalkLevel } from "./talkLevel.ts";
 
 /** Defaults; each can be overridden with an env var (see README). */
 export const CALL_DEFAULTS = {
-  model: "gpt-realtime-2.1-mini",
-  voice: "marin",
-  transcribeModel: "gpt-transcribe",
+  model: "gemini-2.5-flash-native-audio-preview-12-2025",
+  voice: "Aoede",
 } as const;
 
-/** A call hangs up by itself after this long, so a forgotten call can't run up the bill. */
+/** A call hangs up by itself after this long, so a forgotten call doesn't use up the free limits. */
 export const CALL_MAX_MS = 10 * 60_000;
 
-/**
- * When Lola decides the learner has finished speaking. "auto" (= medium) balances speed against cutting
- * learners off mid-sentence; "low" waits longer for slow speakers, "high" answers sooner.
- */
-export const CALL_EAGERNESS = "auto" as const;
+/** Ephemeral tokens are a v1alpha feature of the Gemini API. */
+export const GEMINI_API_VERSION = "v1alpha";
+export const GEMINI_TOKEN_URL = `https://generativelanguage.googleapis.com/${GEMINI_API_VERSION}/auth_tokens`;
+
+/** The browser's WebSocket address for a session started with an ephemeral token. */
+export function liveSocketUrl(token: string): string {
+  return `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${GEMINI_API_VERSION}.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`;
+}
+
+/** Gemini takes 16 kHz 16-bit mono PCM in, and sends 24 kHz 16-bit mono PCM back. */
+export const MIC_RATE = 16_000;
+export const VOICE_RATE = 24_000;
 
 type CallScene = { title: string; prompt: string; opener: { es: string } };
 
@@ -60,19 +67,80 @@ The learner's level is ${i.level} of 5:
 ${levelRules(i.level)}`;
 }
 
-/** The session part of OpenAI's client-secret request. */
-export function buildCallSession(opts: { model: string; voice: string; instructions: string }) {
+/** "models/x" form the Live API wants. */
+export function modelPath(model: string): string {
+  return model.startsWith("models/") ? model : `models/${model}`;
+}
+
+/**
+ * The Live API session setup, locked into the ephemeral token so the browser can't change Lola's instructions.
+ * Audio replies, Lola's voice, and captions of both sides. Gemini's own voice detection decides when the learner
+ * has finished and lets them cut in while Lola talks.
+ */
+export function buildCallSetup(opts: { model: string; voice: string; instructions: string }) {
   return {
-    type: "realtime" as const,
-    model: opts.model,
-    instructions: opts.instructions,
-    audio: {
-      input: {
-        turn_detection: { type: "semantic_vad" as const, eagerness: CALL_EAGERNESS, create_response: true, interrupt_response: true },
-      },
-      output: { voice: opts.voice },
+    model: modelPath(opts.model),
+    generationConfig: {
+      responseModalities: ["AUDIO"],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: opts.voice } } },
     },
+    systemInstruction: { parts: [{ text: opts.instructions }] },
+    inputAudioTranscription: {},
+    outputAudioTranscription: {},
   };
+}
+
+/** Body for POST auth_tokens: one session, which must start within a minute and ends with the call limit. */
+export function buildTokenRequest(setup: ReturnType<typeof buildCallSetup>, now = Date.now()) {
+  return {
+    uses: 1,
+    expireTime: new Date(now + CALL_MAX_MS + 2 * 60_000).toISOString(),
+    newSessionExpireTime: new Date(now + 60_000).toISOString(),
+    bidiGenerateContentSetup: setup,
+  };
+}
+
+/** Mono float samples at `fromRate` -> 16-bit PCM at `toRate` (linear interpolation). */
+export function toPcm16(samples: Float32Array, fromRate: number, toRate = MIC_RATE): Int16Array {
+  const ratio = fromRate / toRate;
+  const length = Math.floor(samples.length / ratio);
+  const out = new Int16Array(length);
+  for (let i = 0; i < length; i++) {
+    const pos = i * ratio;
+    const j = Math.floor(pos);
+    const next = j + 1 < samples.length ? samples[j + 1] : samples[j];
+    const v = Math.max(-1, Math.min(1, samples[j] + (next - samples[j]) * (pos - j)));
+    out[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  return out;
+}
+
+/** 16-bit PCM -> floats for an AudioBuffer. */
+export function pcm16ToFloat(pcm: Int16Array): Float32Array {
+  const out = new Float32Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] / 0x8000;
+  return out;
+}
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+export function base64ToPcm16(b64: string): Int16Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Int16Array(bytes.buffer, 0, Math.floor(bytes.length / 2));
+}
+
+/** Loudness of a chunk, to tell when the learner stopped talking (for the answer-time readout). */
+export function rms(samples: Float32Array): number {
+  if (samples.length === 0) return 0;
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+  return Math.sqrt(sum / samples.length);
 }
 
 /** Average of the reply waits measured so far, in ms (null before the first one). */
