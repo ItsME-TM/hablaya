@@ -4,7 +4,7 @@
  */
 
 /**
- * Talk with Profe Lola (AI conversation). Off while it runs on free OpenRouter models, which are too slow
- * and fail too often for a good experience. Set to true to show it again.
+ * Talk with Profe Lola (AI conversation): the Talk tab, the home card, its daily quest and badge. Back on now
+ * that Talk has the Live call (Google Gemini's free live voice) beside the text role-plays.
  */
-export const TALK_ENABLED = false;
+export const TALK_ENABLED = true;
