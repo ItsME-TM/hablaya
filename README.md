@@ -35,6 +35,9 @@ Create a file called **`.env.local`** in the project folder (you can start from 
 | `OPENROUTER_API_KEY` | ✅ for AI features | https://openrouter.ai/keys |
 | `OPENROUTER_MODEL` | optional | Model to use. Default: `openrouter/free` |
 | `GROQ_API_KEY` | optional | https://console.groq.com/keys (voice in the home-screen app) |
+| `GEMINI_API_KEY` | optional | https://aistudio.google.com/apikey (Talk → Live call, test; free tier) |
+| `GEMINI_LIVE_MODEL` | optional | Live call model. Default: `gemini-2.5-flash-native-audio-preview-12-2025` |
+| `GEMINI_LIVE_VOICE` | optional | Lola's voice on live calls. Default: `Aoede` |
 | `NEXT_PUBLIC_SITE_URL` | for deploys | Your public URL, e.g. `https://your-app.vercel.app` (defaults to `http://localhost:3000`) |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | optional (reminders) | See **Practice reminders** below |
 | `VAPID_PRIVATE_KEY` | optional (reminders) | See **Practice reminders** below. Secret: never share it |
