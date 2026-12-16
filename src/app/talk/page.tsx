@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SCENARIOS, SCENARIO_GROUPS, TUTOR } from "@/data/lessons";
@@ -287,6 +288,18 @@ export default function TalkPage() {
           <Lola mood="smug" size={56} />
           <p className="text-sm">&ldquo;Pick a scene. I promise to only laugh a little.&rdquo;</p>
         </div>
+        <Link href="/talk/call" className="card mt-4 flex items-center gap-3 p-4">
+          <span className="text-2xl" aria-hidden>
+            📞
+          </span>
+          <span className="flex-1">
+            <span className="block text-sm font-semibold">Live call (test)</span>
+            <span className="block text-xs text-muted">Talk with {TUTOR.name} in real time, no buttons between turns.</span>
+          </span>
+          <span className="text-muted" aria-hidden>
+            →
+          </span>
+        </Link>
         {resumeScene && resume && (
           <div className="card mt-4 flex items-center gap-3 p-4">
             <span className="text-2xl" aria-hidden>
