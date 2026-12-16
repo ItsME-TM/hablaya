@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { SCENARIOS, SCENARIO_GROUPS, TUTOR } from "@/data/lessons";
+import { missionFor } from "@/data/missions";
 import { Lola } from "@/components/Lola";
 import { haptic } from "@/lib/haptics";
 import { stopSpeaking } from "@/lib/speech";
@@ -16,6 +17,7 @@ import {
   rms,
   secondsLabel,
   toPcm16,
+  type CallHelp,
 } from "@/lib/callConfig";
 import { TALK_LEVEL_NAMES, type TalkLevel } from "@/lib/talkLevel";
 
@@ -23,11 +25,14 @@ import { TALK_LEVEL_NAMES, type TalkLevel } from "@/lib/talkLevel";
  * Live call with Profe Lola (test). The phone talks straight to Google Gemini's live voice over a WebSocket,
  * like a phone call: Lola hears you as you speak, answers in her own voice, and you can cut in while she talks.
  * Our server only hands out a single-use token (api/call/session). Nothing is saved yet.
+ * The conversation shows as chat bubbles. When Lola finishes a turn, api/call/help fetches the English of her
+ * line (the 🌐 button on her bubble) and 3 replies the learner could say (the 💡 Hint button).
  */
 
 type Line = { key: string; who: "you" | "lola"; text: string };
 type Phase = "pick" | "connecting" | "live" | "ended";
 type Status = "listening" | "thinking" | "speaking";
+type Help = { state: "loading" | "error" } | ({ state: "ready" } & CallHelp);
 type Call = {
   ws: WebSocket;
   ctx: AudioContext;
@@ -64,6 +69,8 @@ registerProcessor("mic-tap", MicTap);`;
 const SEND_EVERY = MIC_RATE / 10;
 /** Louder than this counts as the learner talking (for the answer-time readout). */
 const TALKING_RMS = 0.02;
+/** Captions can trail the audio a little, so wait this long after Lola's turn before asking for help. */
+const HELP_DELAY_MS = 700;
 
 function stopPlayback(call: Call) {
   call.sources.forEach((s) => {
@@ -98,6 +105,11 @@ export default function CallPage() {
   const [connectMs, setConnectMs] = useState<number | null>(null);
   const [waits, setWaits] = useState<number[]>([]);
   const [elapsed, setElapsed] = useState(0);
+  /** Translation + reply ideas per Lola bubble, and which bubbles show their English. */
+  const [help, setHelp] = useState<Record<string, Help>>({});
+  const [shownEn, setShownEn] = useState<Set<string>>(new Set());
+  const [hintOpen, setHintOpen] = useState(false);
+  const [lastLola, setLastLola] = useState<string | null>(null);
 
   const callRef = useRef<Call | null>(null);
   /** Last time the learner's mic was loud, and whether they spoke since Lola's last answer. */
@@ -108,6 +120,12 @@ export default function CallPage() {
   /** Who the newest caption line belongs to, so new words join it or start a new line. */
   const openLine = useRef<{ who: Line["who"]; key: string } | null>(null);
   const lineCount = useRef(0);
+  /** Mirrors `lines` and `level` for the call's event handlers, which outlive a render. */
+  const linesRef = useRef<Line[]>([]);
+  const levelRef = useRef<TalkLevel | null>(null);
+  const scenarioRef = useRef<string | null>(null);
+  const lastLolaRef = useRef<string | null>(null);
+  const helpAsked = useRef<Set<string>>(new Set());
   const startedAt = useRef(0);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -150,13 +168,67 @@ export default function CallPage() {
       openLine.current = { who, key };
     }
     const k = key;
-    setLines((prev) => {
-      const i = prev.findIndex((l) => l.key === k);
-      if (i === -1) return [...prev, { key: k, who, text: text.trimStart() }];
-      const next = prev.slice();
+    if (who === "lola" && lastLolaRef.current !== k) {
+      lastLolaRef.current = k;
+      setLastLola(k);
+      setHintOpen(false);
+    }
+    const prev = linesRef.current;
+    const i = prev.findIndex((l) => l.key === k);
+    let next: Line[];
+    if (i === -1) next = [...prev, { key: k, who, text: text.trimStart() }];
+    else {
+      next = prev.slice();
       next[i] = { ...next[i], text: next[i].text + text };
+    }
+    linesRef.current = next;
+    setLines(next);
+  }
+
+  /** Asks for the English of one Lola bubble and reply ideas for it. Once per bubble, unless it failed. */
+  async function askHelp(key: string) {
+    if (helpAsked.current.has(key)) return;
+    const all = linesRef.current;
+    const at = all.findIndex((l) => l.key === key);
+    const latest = all[at]?.text.trim();
+    if (!latest || !scenarioRef.current) return;
+    helpAsked.current.add(key);
+    setHelp((h) => ({ ...h, [key]: { state: "loading" } }));
+    try {
+      const res = await fetch("/api/call/help", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scenarioId: scenarioRef.current,
+          level: levelRef.current,
+          latest,
+          lines: all.slice(Math.max(0, at - 6), at).map((l) => ({ who: l.who, text: l.text })),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) throw new Error();
+      setHelp((h) => ({ ...h, [key]: { state: "ready", en: data.en ?? "", replies: data.replies ?? [] } }));
+    } catch {
+      helpAsked.current.delete(key);
+      setHelp((h) => ({ ...h, [key]: { state: "error" } }));
+    }
+  }
+
+  function toggleEnglish(key: string) {
+    setShownEn((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
+    const h = help[key];
+    if (!h || h.state === "error") void askHelp(key);
+  }
+
+  function toggleHint() {
+    const key = lastLolaRef.current;
+    setHintOpen((o) => !o);
+    if (key && (!help[key] || help[key].state === "error")) void askHelp(key);
   }
 
   function playAudio(call: Call, b64: string) {
@@ -209,6 +281,8 @@ export default function CallPage() {
       if (!data || !part.inlineData?.mimeType?.startsWith("audio/")) continue;
       if (!replying.current) {
         replying.current = true;
+        // Each answer from Lola gets its own bubble (and its own translation and hints).
+        if (openLine.current?.who === "lola") openLine.current = null;
         if (spokeSinceReply.current && lastLoudAt.current) {
           const ms = performance.now() - lastLoudAt.current;
           setWaits((w) => [...w, ms]);
@@ -226,6 +300,8 @@ export default function CallPage() {
     if (sc.turnComplete) {
       replying.current = false;
       if (call.sources.size === 0) setStatus("listening");
+      const key = lastLolaRef.current;
+      if (key) call.timers.push(window.setTimeout(() => callRef.current === call && void askHelp(key), HELP_DELAY_MS));
     }
   }
 
@@ -235,8 +311,17 @@ export default function CallPage() {
     const ctx = new AudioContext();
     void ctx.resume();
     setScenarioId(id);
+    scenarioRef.current = id;
     setPhase("connecting");
     setLines([]);
+    linesRef.current = [];
+    setHelp({});
+    setShownEn(new Set());
+    setHintOpen(false);
+    setLastLola(null);
+    lastLolaRef.current = null;
+    helpAsked.current = new Set();
+    levelRef.current = null;
     setWaits([]);
     setError(null);
     setMuted(false);
@@ -271,6 +356,7 @@ export default function CallPage() {
       const session = await res.json().catch(() => ({}));
       if (!res.ok || typeof session.url !== "string") throw new Error(session.error || "The call couldn't start.");
       setLevel(session.level ?? null);
+      levelRef.current = session.level ?? null;
 
       // Microphone -> 16 kHz PCM pieces.
       const moduleUrl = URL.createObjectURL(new Blob([MIC_WORKLET], { type: "application/javascript" }));
@@ -366,7 +452,8 @@ export default function CallPage() {
         </Link>
         <h1 className="mt-2 text-2xl font-bold">Live call (test)</h1>
         <p className="text-sm text-muted">
-          Call {TUTOR.name} and just talk: no buttons between turns, and you can cut in while she speaks.
+          Call {TUTOR.name} and just talk: no buttons between turns, and you can cut in while she speaks. Tap 🌐 on her
+          messages for English, and 💡 when you&apos;re stuck.
         </p>
         <div className="card mt-4 flex items-center gap-3 p-4">
           <Lola mood="smug" size={56} />
@@ -455,16 +542,65 @@ export default function CallPage() {
       </div>
 
       <div className="mt-5 flex flex-col gap-3">
-        {lines.map((l) => (
-          <div key={l.key} className={`anim-card-in ${l.who === "you" ? "self-end max-w-[85%]" : "self-start max-w-[90%]"}`}>
-            <div className={`rounded-2xl px-4 py-2.5 ${l.who === "you" ? "bg-terra text-white" : "card"}`}>{l.text}</div>
-          </div>
-        ))}
+        {lines.map((l) => {
+          if (l.who === "you") {
+            return (
+              <div key={l.key} className="anim-card-in self-end max-w-[85%]">
+                <p className="mb-0.5 text-right text-xs text-muted">You</p>
+                <div className="rounded-2xl bg-terra px-4 py-2.5 text-white">{l.text}</div>
+              </div>
+            );
+          }
+          const h = help[l.key];
+          const open = shownEn.has(l.key);
+          return (
+            <div key={l.key} className="anim-card-in self-start max-w-[90%]">
+              <p className="mb-0.5 text-xs text-muted">{TUTOR.name}</p>
+              <div className="card flex items-start gap-2 px-4 py-2.5">
+                <div className="flex-1">
+                  <p>{l.text}</p>
+                  {open && (
+                    <p className="mt-1 border-t border-line pt-1 text-sm text-muted">
+                      {h?.state === "ready" && h.en
+                        ? h.en
+                        : h?.state === "error"
+                          ? "Couldn't translate. Tap 🌐 to try again."
+                          : "Translating…"}
+                    </p>
+                  )}
+                </div>
+                <button
+                  onClick={() => toggleEnglish(l.key)}
+                  className={`-mr-1 shrink-0 rounded-full px-1.5 text-base leading-7 ${open ? "bg-saffron/30" : ""}`}
+                  aria-label={open ? "Hide English" : "Show English"}
+                  aria-pressed={open}
+                >
+                  🌐
+                </button>
+              </div>
+            </div>
+          );
+        })}
         {error && <p className="text-center text-sm text-terra">{error}</p>}
         <div ref={bottom} />
       </div>
 
-      <div className="sticky bottom-20 mt-6 flex items-center justify-center gap-4 bg-paper py-3 md:bottom-0 md:pb-6">
+      <div className="sticky bottom-20 mt-6 bg-paper py-3 md:bottom-0 md:pb-6">
+        {phase === "live" && hintOpen && (
+          <HintPanel help={lastLola ? help[lastLola] : undefined} goals={missionFor(scenarioId)} onClose={() => setHintOpen(false)} />
+        )}
+        <div className="flex items-center justify-center gap-4">
+        {phase === "live" && (
+          <button
+            onClick={toggleHint}
+            disabled={!lastLola}
+            className={`flex h-14 w-14 items-center justify-center rounded-full border border-line text-xl disabled:opacity-40 ${hintOpen ? "bg-saffron/30" : "bg-card"}`}
+            aria-label={hintOpen ? "Hide hints" : "Show reply hints"}
+            aria-pressed={hintOpen}
+          >
+            💡
+          </button>
+        )}
         {phase === "live" && (
           <button
             onClick={toggleMute}
@@ -487,7 +623,58 @@ export default function CallPage() {
             Call again
           </button>
         )}
+        </div>
       </div>
+    </div>
+  );
+}
+
+/** What the learner could say next: reply ideas for Lola's latest line, or the scene's mission lines meanwhile. */
+function HintPanel({
+  help,
+  goals,
+  onClose,
+}: {
+  help: Help | undefined;
+  goals: { en: string; hint: string }[] | null;
+  onClose: () => void;
+}) {
+  const replies = help?.state === "ready" ? help.replies : [];
+  return (
+    <div className="card anim-card-in mb-3 p-3">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold">💡 You could say…</p>
+        <button onClick={onClose} className="text-sm text-muted" aria-label="Close hints">
+          ✕
+        </button>
+      </div>
+      {replies.length > 0 ? (
+        <ul className="mt-2 flex flex-col gap-2">
+          {replies.map((r) => (
+            <li key={r.es} className="rounded-xl bg-paper px-3 py-2">
+              <p className="font-semibold">{r.es}</p>
+              {r.en && <p className="text-xs text-muted">{r.en}</p>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          <p className="mt-1 text-xs text-muted">
+            {help?.state === "error" ? "Couldn't get ideas just now. These might help:" : help ? "Finding ideas…" : "Ideas for this scene:"}
+          </p>
+          {goals && goals.length > 0 && (
+            <ul className="mt-2 flex flex-col gap-2">
+              {goals.map((g) => (
+                <li key={g.en} className="rounded-xl bg-paper px-3 py-2">
+                  <p className="font-semibold">{g.hint}</p>
+                  <p className="text-xs text-muted">{g.en}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      <p className="mt-2 text-xs text-muted">Say one out loud, or make it your own.</p>
     </div>
   );
 }

@@ -153,3 +153,66 @@ export function averageMs(samples: readonly number[]): number | null {
 export function secondsLabel(ms: number): string {
   return `${(ms / 1000).toFixed(1)} s`;
 }
+
+/* ---------- Call help: English translation of Lola's line and reply ideas ---------- */
+
+/**
+ * A small, fast text model on the same free Gemini key. One request per Lola turn, made when she finishes
+ * talking, so the translation and hints are ready by the time the learner taps.
+ */
+export const HELP_DEFAULTS = { gemini: "gemini-2.5-flash-lite", groq: "llama-3.1-8b-instant" } as const;
+export const HELP_MAX_LINES = 6;
+export const HELP_MAX_CHARS = 400;
+
+export type HelpLine = { who: "you" | "lola"; text: string };
+export type HelpReply = { es: string; en: string };
+export type CallHelp = { en: string; replies: HelpReply[] };
+
+export function buildHelpPrompt(i: { tutorName: string; scenePrompt: string; level: TalkLevel; lines: readonly HelpLine[]; latest: string }): {
+  system: string;
+  user: string;
+} {
+  const history = i.lines
+    .map((l) => `${l.who === "lola" ? i.tutorName : "Learner"}: ${l.text}`)
+    .join("\n");
+  const system = `You help a Spanish learner during a live voice call with their tutor ${i.tutorName}.
+Scene: ${i.scenePrompt}
+The learner's level is ${i.level} of 5 (1 = beginner). The learner's lines come from speech recognition and may have mistakes.
+Answer with ONLY a JSON object, nothing else:
+{"en": "<natural English translation of ${i.tutorName}'s latest line>", "replies": [{"es": "<a short Spanish reply the learner could say next>", "en": "<its English meaning>"}]}
+Give exactly 3 replies. Each is one short sentence the learner can say out loud right now, fits the scene, answers ${i.tutorName}'s latest line, and suits their level (simpler for lower levels). Make the 3 replies different from each other.`;
+  const user = `${history ? `Conversation so far:\n${history}\n\n` : ""}${i.tutorName}'s latest line: ${i.latest}`;
+  return { system, user };
+}
+
+const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+/** The model's reply -> a checked CallHelp, or null when it isn't usable. Tolerates prose around the JSON. */
+export function parseHelp(text: string): CallHelp | null {
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(match[0]);
+  } catch {
+    return null;
+  }
+  if (!data || typeof data !== "object") return null;
+  const d = data as { en?: unknown; replies?: unknown };
+  const en = clean(d.en, 500);
+  const replies = (Array.isArray(d.replies) ? d.replies : [])
+    .map((r) => ({ es: clean((r as HelpReply)?.es, 200), en: clean((r as HelpReply)?.en, 200) }))
+    .filter((r) => r.es)
+    .slice(0, 3);
+  if (!en && replies.length === 0) return null;
+  return { en, replies };
+}
+
+/** Checks the lines the browser sends: the last few, trimmed, each under the length cap. */
+export function cleanHelpLines(v: unknown): HelpLine[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .slice(-HELP_MAX_LINES)
+    .map((l) => ({ who: (l as HelpLine)?.who === "lola" ? "lola" : "you", text: clean((l as HelpLine)?.text, HELP_MAX_CHARS) }) as HelpLine)
+    .filter((l) => l.text);
+}

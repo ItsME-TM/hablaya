@@ -3,14 +3,19 @@ import assert from "node:assert/strict";
 import {
   CALL_DEFAULTS,
   CALL_MAX_MS,
+  HELP_MAX_CHARS,
+  HELP_MAX_LINES,
   averageMs,
   base64ToPcm16,
   buildCallInstructions,
   buildCallSetup,
+  buildHelpPrompt,
   buildTokenRequest,
   bytesToBase64,
+  cleanHelpLines,
   liveSocketUrl,
   modelPath,
+  parseHelp,
   pcm16ToFloat,
   rms,
   secondsLabel,
@@ -95,4 +100,49 @@ test("wait averages and labels", () => {
   assert.equal(secondsLabel(800), "0.8 s");
   assert.equal(secondsLabel(1250), "1.3 s");
   assert.equal(CALL_MAX_MS, 600_000);
+});
+
+test("help prompt has the scene, level, history and Lola's latest line", () => {
+  const { system, user } = buildHelpPrompt({
+    tutorName: "Lola",
+    scenePrompt: "You are a barista.",
+    level: 1,
+    lines: [
+      { who: "lola", text: "¡Hola!" },
+      { who: "you", text: "Hola, un café" },
+    ],
+    latest: "¿Con leche?",
+  });
+  assert.match(system, /You are a barista\./);
+  assert.match(system, /level is 1 of 5/);
+  assert.match(system, /exactly 3 replies/);
+  assert.match(user, /Lola: ¡Hola!\nLearner: Hola, un café/);
+  assert.match(user, /Lola's latest line: ¿Con leche\?$/);
+});
+
+test("parseHelp reads JSON, even inside prose, and keeps at most 3 replies", () => {
+  const help = parseHelp(
+    'Sure: {"en":"With milk?","replies":[{"es":"Sí, por favor.","en":"Yes, please."},{"es":"No, gracias.","en":"No, thanks."},{"es":"Con poca leche.","en":"With a little milk."},{"es":"x","en":"y"}]} done',
+  );
+  assert.deepEqual(help, {
+    en: "With milk?",
+    replies: [
+      { es: "Sí, por favor.", en: "Yes, please." },
+      { es: "No, gracias.", en: "No, thanks." },
+      { es: "Con poca leche.", en: "With a little milk." },
+    ],
+  });
+  assert.equal(parseHelp("no json here"), null);
+  assert.equal(parseHelp('{"en":"","replies":[]}'), null);
+  assert.deepEqual(parseHelp('{"en":"Hi","replies":[{"en":"no spanish"}]}'), { en: "Hi", replies: [] });
+});
+
+test("cleanHelpLines keeps the last lines, trims and drops empty ones", () => {
+  const many = Array.from({ length: 10 }, (_, n) => ({ who: n % 2 ? "you" : "lola", text: ` line ${n} ` }));
+  const lines = cleanHelpLines([...many, { who: "lola", text: "   " }]);
+  assert.equal(lines.length, HELP_MAX_LINES - 1);
+  assert.deepEqual(lines[0], { who: "you", text: "line 5" });
+  assert.deepEqual(cleanHelpLines("nope"), []);
+  assert.equal(cleanHelpLines([{ who: "hacker", text: "x".repeat(1000) }])[0].text.length, HELP_MAX_CHARS);
+  assert.equal(cleanHelpLines([{ who: "hacker", text: "x" }])[0].who, "you");
 });
