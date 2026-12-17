@@ -6,20 +6,19 @@ import { chat } from "@/lib/openrouter";
 import { readJson } from "@/lib/validate";
 import { errorText, finishRun, logRejected, runOrigin, startRun } from "@/lib/jobRuns";
 import {
+  askedDay,
   MAX_MISTAKES_PER_RUN,
   RETENTION,
   cardsPrompt,
   dailyCounts,
   dailyLevel,
   daysToProcess,
-  isDay,
   isStale,
   learnerLines,
   parseCards,
   parseDayStats,
   pickFocus,
   shiftDay,
-  utcDay,
   type Card,
   type WordRow,
 } from "@/lib/adaptive";
@@ -76,7 +75,9 @@ async function runJob(req: Request, admin: SupabaseClient): Promise<Result> {
   const now = new Date();
   const body: Record<string, unknown> = (await readJson(req)) ?? {};
   const cursor = typeof body.cursor === "string" && /^[0-9a-f-]{36}$/i.test(body.cursor) ? body.cursor : null;
-  const asked = isDay(body.day) && body.day < utcDay(now) ? body.day : null;
+  const pick = askedDay(body.day, now);
+  if (pick.error) return answer({ error: pick.error }, 400);
+  const asked = pick.day;
 
   // Which day: the one asked for, or the oldest finished day the job hasn't done yet.
   let day = asked;

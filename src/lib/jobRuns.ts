@@ -71,7 +71,10 @@ export async function startRun(admin: SupabaseClient, job: JobId, origin: Return
       .insert({ job, status: "running", ...origin, started_at: new Date(at).toISOString() })
       .select("id")
       .single();
-    if (error || !data) return null;
+    if (error || !data) {
+      console.error(`[job_runs] couldn't log the start of ${job}:`, error?.message ?? "no row");
+      return null;
+    }
     return { id: data.id as string, at };
   } catch {
     return null;
@@ -98,10 +101,14 @@ export async function finishRun(
     // Before migration 0013 there's no http_status column: save the rest.
     if (error && "http_status" in row && /http_status/.test(error.message)) {
       delete row.http_status;
-      await admin.from("job_runs").update(row).eq("id", run.id);
+      const retry = await admin.from("job_runs").update(row).eq("id", run.id);
+      if (retry.error) console.error("[job_runs] couldn't log the end of a run:", retry.error.message);
+    } else if (error) {
+      console.error("[job_runs] couldn't log the end of a run:", error.message);
     }
-  } catch {
+  } catch (err) {
     // The log is best effort; the job's own answer still goes back.
+    console.error("[job_runs] couldn't log the end of a run:", errorText(err));
   }
 }
 

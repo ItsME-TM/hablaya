@@ -218,3 +218,14 @@ test("retention defaults match the database function's defaults", () => {
   const cleanup = sql.slice(sql.indexOf("create or replace function public.adaptive_cleanup"));
   assert.doesNotMatch(cleanup, /delete from (user_words|daily_activity|lesson_progress)/);
 });
+
+test("a day asked for by hand must be finished, never swapped for another", async () => {
+  const { askedDay } = await import("../src/lib/adaptive.ts");
+  const now = new Date("2026-12-17T17:03:00Z");
+  assert.deepEqual(askedDay(undefined, now), { day: null });
+  assert.deepEqual(askedDay("", now), { day: null });
+  assert.deepEqual(askedDay("2026-12-16", now), { day: "2026-12-16" });
+  assert.match(askedDay("2026-12-17", now).error ?? "", /before 2026-12-17/);
+  assert.match(askedDay("2026-12-20", now).error ?? "", /isn't over yet/);
+  assert.match(askedDay("16/12/2026", now).error ?? "", /must look like/);
+});
