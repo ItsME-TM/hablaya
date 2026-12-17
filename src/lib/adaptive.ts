@@ -53,6 +53,17 @@ export const isDay = (v: unknown): v is string =>
  * The days a run should process, oldest first: every finished UTC day after the last finished run, up to
  * yesterday, at most MAX_CATCH_UP_DAYS of them. With no earlier run, just yesterday.
  */
+/**
+ * A day asked for by hand: null when none was asked, the day when it's finished (before today in UTC),
+ * or an error, so a day that isn't over yet is never quietly swapped for another one.
+ */
+export function askedDay(value: unknown, now: Date): { day: string | null; error?: string } {
+  if (value === undefined || value === null || value === "") return { day: null };
+  if (!isDay(value)) return { day: null, error: "The day must look like 2026-12-16." };
+  if (value >= utcDay(now)) return { day: null, error: `Pick a day before ${utcDay(now)} (UTC). That day isn't over yet.` };
+  return { day: value };
+}
+
 export function daysToProcess(lastDone: string | null, now: Date, max = MAX_CATCH_UP_DAYS): string[] {
   const yesterday = shiftDay(utcDay(now), -1);
   if (lastDone && lastDone >= yesterday) return [];

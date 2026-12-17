@@ -18,6 +18,8 @@ export function RunNow({ job, name, withDay = false }: { job: string; name: stri
   const [calls, setCalls] = useState<Call[]>([]);
   const [running, setRunning] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Only finished days can be run: today (UTC) isn't over yet.
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 
   async function run() {
     if (running) return;
@@ -65,6 +67,7 @@ export function RunNow({ job, name, withDay = false }: { job: string; name: stri
             <input
               type="date"
               value={day}
+              max={yesterday}
               onChange={(e) => setDay(e.target.value)}
               disabled={running}
               className="ml-1 rounded-lg border border-line bg-paper px-2 py-1 text-sm text-ink"
@@ -81,7 +84,7 @@ export function RunNow({ job, name, withDay = false }: { job: string; name: stri
           {running ? "Running…" : "Run now"}
         </button>
       </div>
-      {withDay && !day && <p className="mt-1 text-xs text-muted">Empty day: every day not done yet (up to 7), then the cleanup.</p>}
+      {withDay && !day && <p className="mt-1 text-xs text-muted">Empty day: every day not done yet (up to 7), then the cleanup. A day must be before today in UTC.</p>}
       {calls.length > 0 && (
         <ol className="mt-2 space-y-2" aria-live="polite">
           {calls.map((c) => (
