@@ -50,6 +50,8 @@ jobs:
             res=$(curl --fail-with-body --silent --show-error --max-time 90 \
               -X POST "$APP_URL/api/adaptive/daily" \
               -H "Authorization: Bearer $SECRET" \
+              -H "X-Run-Trigger: $GITHUB_EVENT_NAME" \
+              -H "X-Run-Url: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
               -H "Content-Type: application/json" \
               -d "$body")
             echo "$res"

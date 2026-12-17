@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { geminiChat, hasGemini } from "@/lib/gemini";
 import { chat } from "@/lib/openrouter";
 import { readJson } from "@/lib/validate";
+import { errorText, finishRun, logRejected, runOrigin, startRun } from "@/lib/jobRuns";
 import {
   MAX_MISTAKES_PER_RUN,
   RETENTION,
@@ -40,12 +41,36 @@ export const maxDuration = 60;
  */
 export async function POST(req: Request) {
   const secret = process.env.ADAPTIVE_CRON_SECRET || process.env.REMINDER_CRON_SECRET;
+  const admin = createAdminClient();
+  const origin = runOrigin(req.headers);
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+    if (admin) await logRejected(admin, "adaptive-daily", origin);
     return NextResponse.json({ error: "Not allowed" }, { status: 401 });
   }
-  const admin = createAdminClient();
   if (!admin) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY isn't set on this server." }, { status: 503 });
 
+  // Every call goes in the run log (/admin/runs), with what it did or why it failed.
+  const logged = await startRun(admin, "adaptive-daily", origin);
+  try {
+    const { status, body } = await runJob(req, admin);
+    const failed = Number(body.failed) || 0;
+    await finishRun(admin, logged, {
+      ok: status < 400 && failed === 0,
+      summary: body,
+      error: typeof body.error === "string" ? body.error : failed ? `${failed} learner(s) failed. First error: ${String(body.first_error ?? "unknown")}` : null,
+    });
+    return NextResponse.json(body, { status });
+  } catch (err) {
+    console.error("[adaptive] run failed:", err);
+    await finishRun(admin, logged, { ok: false, error: errorText(err) });
+    return NextResponse.json({ error: errorText(err) }, { status: 500 });
+  }
+}
+
+type Result = { status: number; body: Record<string, unknown> };
+const answer = (body: Record<string, unknown>, status = 200): Result => ({ status, body });
+
+async function runJob(req: Request, admin: SupabaseClient): Promise<Result> {
   const startedAt = Date.now();
   const now = new Date();
   const body: Record<string, unknown> = (await readJson(req)) ?? {};
@@ -63,7 +88,7 @@ export async function POST(req: Request) {
       .order("day", { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (error) return NextResponse.json({ error: `Run migration 0012 first (${error.message})` }, { status: 500 });
+    if (error) return answer({ error: `Run migration 0012 first (${error.message})` }, 500);
     remaining = daysToProcess((last?.day as string | undefined) ?? null, now);
     day = remaining[0] ?? null;
   }
@@ -78,8 +103,8 @@ export async function POST(req: Request) {
       p_call_days: RETENTION.callDays,
       p_chat_text_days: RETENTION.chatTextDays,
     });
-    if (error) return NextResponse.json({ error: `Cleanup failed: ${error.message}` }, { status: 500 });
-    return NextResponse.json({ more: false, cleaned });
+    if (error) return answer({ error: `Cleanup failed: ${error.message}` }, 500);
+    return answer({ more: false, cleaned });
   }
 
   if (!cursor) {
@@ -87,22 +112,24 @@ export async function POST(req: Request) {
   }
 
   const { data: active, error: activeError } = await admin.rpc("adaptive_active_users", { p_day: day });
-  if (activeError) return NextResponse.json({ error: activeError.message }, { status: 500 });
+  if (activeError) return answer({ error: activeError.message }, 500);
   const users = ((active ?? []) as { user_id: string }[]).map((r) => r.user_id).filter((id) => !cursor || id > cursor);
 
   let done = 0;
   let cards = 0;
   const failed: string[] = [];
+  let firstError: string | null = null;
   for (const userId of users) {
     if (Date.now() - startedAt > TIME_BUDGET_MS) {
       await addToRun(admin, day, done, cards, failed.length, false);
-      return NextResponse.json({ more: true, day, cursor: users[done - 1] ?? cursor, done, cards, failed: failed.length });
+      return answer({ more: true, day, cursor: users[done - 1] ?? cursor, done, cards, failed: failed.length, first_error: firstError });
     }
     try {
       cards += await processLearner(admin, userId, day, now);
     } catch (err) {
       console.error(`[adaptive] ${day} learner failed:`, err);
       failed.push(userId);
+      firstError ??= errorText(err).slice(0, 300);
     }
     done++;
   }
@@ -111,7 +138,7 @@ export async function POST(req: Request) {
   await addToRun(admin, day, done, cards, failed.length, true);
 
   // One more call does the next missed day, or the cleanup.
-  return NextResponse.json({ more: !asked, day, cursor: null, done, cards, failed: failed.length });
+  return answer({ more: !asked, day, cursor: null, done, cards, failed: failed.length, first_error: firstError });
 }
 
 /** Adds one call's counts to the day's run row (a day can take several calls), and marks it finished. */

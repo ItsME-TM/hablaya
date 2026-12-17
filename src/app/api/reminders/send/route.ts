@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { errorText, finishRun, logRejected, runOrigin, startRun } from "@/lib/jobRuns";
 import { addDays, streakFrom } from "@/lib/progress";
 import { isReminderDue, localClock, reminderMessage, type ReminderSubscription } from "@/lib/reminderSchedule";
 
@@ -18,9 +19,28 @@ type Row = ReminderSubscription & { endpoint: string; user_id: string; p256dh: s
  */
 export async function POST(req: Request) {
   const secret = process.env.REMINDER_CRON_SECRET;
+  const origin = runOrigin(req.headers);
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+    const admin = createAdminClient();
+    if (admin) await logRejected(admin, "reminders", origin);
     return NextResponse.json({ error: "Not allowed" }, { status: 401 });
   }
+  const admin = createAdminClient();
+  // Every call goes in the run log (/admin/runs), with what it did or why it failed.
+  const logged = admin ? await startRun(admin, "reminders", origin) : null;
+  try {
+    const res = await send();
+    const body = (await res.clone().json().catch(() => ({}))) as Record<string, unknown>;
+    if (admin) await finishRun(admin, logged, { ok: res.ok, summary: body, error: typeof body.error === "string" ? body.error : null });
+    return res;
+  } catch (err) {
+    console.error("[reminders] run failed:", err);
+    if (admin) await finishRun(admin, logged, { ok: false, error: errorText(err) });
+    return NextResponse.json({ error: errorText(err) }, { status: 500 });
+  }
+}
+
+async function send() {
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
   const subject = process.env.VAPID_SUBJECT;

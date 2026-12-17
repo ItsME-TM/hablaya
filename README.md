@@ -47,6 +47,7 @@ Create a file called **`.env.local`** in the project folder (you can start from 
 | `SUPABASE_SERVICE_ROLE_KEY` | optional (reminders, daily job) | Supabase → Project Settings → API → `service_role` key. Secret: server only |
 | `REMINDER_CRON_SECRET` | optional (reminders) | Any long random string; the same value goes into the GitHub secret |
 | `ADAPTIVE_CRON_SECRET` | optional (daily job) | Any long random string for the daily learning job; the same value goes into the GitHub secret. Falls back to `REMINDER_CRON_SECRET` |
+| `ADMIN_EMAILS` | optional (run log) | Your sign-in email (comma separated for more). These accounts can open **Automation runs** at `/admin/runs` |
 
 ---
 
@@ -166,6 +167,24 @@ Setup:
    by hand from the Actions tab, for every day not done yet or for one day.
 
 Until migration 0012 is run, Talk and calls work exactly as before and just don't save mistakes or calls.
+
+## Automation runs (admin)
+
+`/admin/runs` shows how each automated job went: the daily learning job and the practice reminders. Every call
+of a job's route is logged in `job_runs` (made by migration 0012): when it ran, ok or failed, how long it took,
+what it did (learners done, cards added, reminders sent, rows cleaned) and the error message. It also shows:
+
+- **Each job's state:** working, failing (the last call failed or was cut off by the time limit), late (no call
+  for longer than its schedule, so GitHub skipped it or its secrets are missing) or never run.
+- **Wrong secret:** a call whose secret doesn't match is logged as "rejected" (at most once every 10 minutes).
+- **Setup:** which Vercel settings are present (never their values).
+- **Days:** the daily learning job's last 14 days, with learners and cards.
+- **GitHub log:** each call links to its GitHub Actions run.
+
+To open it, add `ADMIN_EMAILS` (your sign-in email) in Vercel and redeploy. Admins see an **Automation runs**
+link at the bottom of Settings; for anyone else the page doesn't exist. It needs `SUPABASE_SERVICE_ROLE_KEY`.
+Run-log rows older than 90 days are removed by the daily job's cleanup. Times show in Sri Lanka time; set
+`ADMIN_TIME_ZONE` (for example `Europe/Madrid`) to change it.
 
 ## Install on iPhone
 

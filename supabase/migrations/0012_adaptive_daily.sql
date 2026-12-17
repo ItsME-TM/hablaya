@@ -7,6 +7,7 @@
 -- - learner_daily: one progress record per learner per day (UTC). learner_monthly: older days rolled up.
 -- - learner_focus: the learner's current Talk level and focus words, read by Talk, calls and AI lessons.
 -- - adaptive_runs: which days the job has finished, so a missed day is caught up on the next run.
+-- - job_runs: one row per call of an automated job (daily learning job, reminders), shown at /admin/runs.
 -- - adaptive_* functions: the job's counting, catch-up and cleanup, run only with the service role key.
 -- - Indexes on the time columns the job reads, so it stays quick as the tables grow.
 --
@@ -100,6 +101,19 @@ create table if not exists public.adaptive_runs (
   error text
 );
 
+create table if not exists public.job_runs (
+  id uuid primary key default gen_random_uuid(),
+  job text not null,
+  status text not null default 'running' check (status in ('running', 'ok', 'error', 'rejected')),
+  trigger text, -- schedule, workflow_dispatch, ... (from the GitHub workflow)
+  run_url text, -- the GitHub Actions run that made the call
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  duration_ms int,
+  summary jsonb,
+  error text check (char_length(error) <= 2000)
+);
+
 /* ================================================================ Row-level security */
 
 alter table public.learning_mistakes enable row level security;
@@ -108,6 +122,7 @@ alter table public.learner_daily enable row level security;
 alter table public.learner_monthly enable row level security;
 alter table public.learner_focus enable row level security;
 alter table public.adaptive_runs enable row level security; -- no policies: only the service role reads it
+alter table public.job_runs enable row level security; -- no policies: only the service role reads and writes it
 
 drop policy if exists "own mistakes read" on public.learning_mistakes;
 create policy "own mistakes read" on public.learning_mistakes for select using (auth.uid() = user_id);
@@ -144,6 +159,8 @@ create index if not exists conversations_user_updated on public.conversations (u
 create index if not exists daily_activity_day on public.daily_activity (day);
 create index if not exists user_words_created on public.user_words (user_id, created_at);
 create index if not exists learner_daily_day on public.learner_daily (day);
+create index if not exists job_runs_job_started on public.job_runs (job, started_at desc);
+create index if not exists job_runs_started on public.job_runs (started_at);
 
 /* ================================================================ Functions for the job (service role only) */
 
@@ -228,7 +245,7 @@ set search_path = public
 as $$
 declare
   cut_daily date := current_date - greatest(p_daily_days, 35);
-  n_rolled int; n_attempts int; n_sessions int; n_mistakes int; n_call_text int; n_calls int; n_chats int;
+  n_rolled int; n_attempts int; n_sessions int; n_mistakes int; n_call_text int; n_calls int; n_chats int; n_jobs int;
 begin
   -- 1. Daily records older than the window become (or add to) monthly ones.
   insert into learner_monthly as lm (
@@ -286,11 +303,14 @@ begin
   get diagnostics n_chats = row_count;
 
   delete from adaptive_runs where day < current_date - 400;
+  -- 6. The run log keeps 90 days.
+  delete from job_runs where started_at < now() - interval '90 days';
+  get diagnostics n_jobs = row_count;
 
   return jsonb_build_object(
     'daily_rolled_up', n_rolled, 'attempts_removed', n_attempts, 'sessions_removed', n_sessions,
     'mistakes_removed', n_mistakes, 'call_texts_trimmed', n_call_text, 'calls_removed', n_calls,
-    'chats_trimmed', n_chats
+    'chats_trimmed', n_chats, 'run_log_removed', n_jobs
   );
 end;
 $$;
