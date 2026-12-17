@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/supabase/server";
 import { aiErrorMessage, chat, chatStream } from "@/lib/openrouter";
+import { geminiChat, geminiStream, hasGemini } from "@/lib/gemini";
 import { SCENARIOS, TUTOR } from "@/data/lessons";
 import { XP } from "@/lib/progress";
 import { awardBadges, recordActivity, safeDay } from "@/lib/awards";
@@ -121,15 +122,25 @@ The learner's level right now is ${level} of 5:
 ${levelRules(level)}`;
   const messages = [{ role: "system" as const, content: system }, ...alternate(history)];
 
-  // Start streaming. Quota / busy / blocked errors end the turn right away (asking again would only burn
-  // quota); anything else falls through to the one non-streaming try below.
+  // Start streaming. Gemini's free model first when GEMINI_API_KEY is set (free OpenRouter models often go
+  // quiet), then OpenRouter. OpenRouter's quota / busy / blocked errors end the turn right away (asking again
+  // would only burn quota); anything else falls through to the one non-streaming try below.
   let upstream: ReadableStream<string> | null = null;
-  if (!opening) {
+  let usedGemini = false;
+  if (!opening && hasGemini()) {
+    try {
+      upstream = await geminiStream(messages, { maxTokens: 1000 });
+      usedGemini = true;
+    } catch (err) {
+      console.error("[chat] Gemini stream did not start:", err);
+    }
+  }
+  if (!opening && !upstream) {
     try {
       upstream = await chatStream(messages);
     } catch (err) {
       const known = aiErrorMessage(err);
-      if (known) return NextResponse.json({ error: known.error }, { status: known.status });
+      if (known && !hasGemini()) return NextResponse.json({ error: known.error }, { status: known.status });
       console.error("[chat] stream did not start:", err);
     }
   }
@@ -172,9 +183,15 @@ ${levelRules(level)}`;
             full = "";
           }
         }
-        // No (usable) streamed reply: one more try without streaming (the free router usually picks a
-        // different model). At most 2 AI requests per turn, so failures can't eat the quota.
-        if (!full.trim()) full = await chat(messages, { maxTokens: 2000, timeoutMs: 15_000, fast: true, attempts: 1 });
+        // No (usable) streamed reply: one more try without streaming, from the other provider when Gemini
+        // was first (else the free router usually picks a different model). At most 2-3 AI requests per turn.
+        if (!full.trim()) {
+          full = usedGemini
+            ? await chat(messages, { maxTokens: 2000, timeoutMs: 15_000, fast: true, attempts: 1 })
+            : hasGemini()
+              ? await geminiChat(messages, { maxTokens: 1000, timeoutMs: 15_000 })
+              : await chat(messages, { maxTokens: 2000, timeoutMs: 15_000, fast: true, attempts: 1 });
+        }
 
         const reply = finalizeReply(full);
         if (!reply.reply_es) throw new Error("Empty reply");

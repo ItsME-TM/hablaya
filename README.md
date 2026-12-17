@@ -38,6 +38,7 @@ Create a file called **`.env.local`** in the project folder (you can start from 
 | `GEMINI_API_KEY` | optional | https://aistudio.google.com/apikey (Talk → Live call, test; free tier) |
 | `GEMINI_LIVE_MODEL` | optional | Live call model. Default: `gemini-2.5-flash-native-audio-preview-12-2025` |
 | `GEMINI_LIVE_VOICE` | optional | Lola's voice on live calls. Default: `Aoede` |
+| `GEMINI_CHAT_MODEL` | optional | Talk's typed chat with Lola, asked before OpenRouter when `GEMINI_API_KEY` is set. Default: `gemini-2.5-flash-lite` |
 | `GEMINI_HELP_MODEL` | optional | Live call translations and reply hints. Default: `gemini-2.5-flash-lite` (falls back to Groq `llama-3.1-8b-instant` with `GROQ_API_KEY`; `GROQ_HELP_MODEL` overrides) |
 | `NEXT_PUBLIC_SITE_URL` | for deploys | Your public URL, e.g. `https://your-app.vercel.app` (defaults to `http://localhost:3000`) |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | optional (reminders) | See **Practice reminders** below |
