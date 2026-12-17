@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#f5f7fb",
+    background_color: "#e2604f", // coral, like the launch intro (Android shows it while the app starts)
     theme_color: "#e2604f",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
