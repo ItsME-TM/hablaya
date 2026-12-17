@@ -23,4 +23,6 @@ jobs:
           fi
           curl --fail-with-body --silent --show-error --max-time 60 \
             -X POST "$APP_URL/api/reminders/send" \
-            -H "Authorization: Bearer $REMINDER_CRON_SECRET"
+            -H "Authorization: Bearer $REMINDER_CRON_SECRET" \
+            -H "X-Run-Trigger: $GITHUB_EVENT_NAME" \
+            -H "X-Run-Url: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

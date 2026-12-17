@@ -44,6 +44,8 @@ export type CallInstructionInput = {
   level: TalkLevel;
   mild: boolean;
   weakList: string;
+  /** More lines about the learner from the daily job (known words, recent scenes). */
+  extra?: string;
   mission?: readonly { en: string }[] | null;
 };
 
@@ -65,7 +67,7 @@ You are helping a learner practise SPEAKING Spanish.
 - If they make a mistake, fix it in one quick playful line (you may use a few English words for the fix), then carry on in Spanish.
 - If they speak English or get stuck, give them the exact short Spanish phrase to say, and wait.
 - If you didn't understand them, say so kindly in simple Spanish and ask again.
-- When natural, reuse these words they struggle with: ${i.weakList}.
+- When natural, reuse these words they struggle with: ${i.weakList}.${i.extra ? `\n${i.extra}` : ""}
 - Start the call by saying exactly: "${i.scene.opener.es}"${mission}
 
 The learner's level is ${i.level} of 5:

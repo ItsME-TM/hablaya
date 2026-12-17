@@ -3,6 +3,7 @@ import { getUser } from "@/lib/supabase/server";
 import { aiErrorMessage, chat, extractJson } from "@/lib/openrouter";
 import { awardBadges } from "@/lib/awards";
 import { readJson } from "@/lib/validate";
+import { loadLearnerContext } from "@/lib/learnerContext";
 
 type Generated = { title: string; emoji?: string; items: { es: string; en: string; note?: string }[] };
 
@@ -15,8 +16,14 @@ export async function POST(req: Request) {
   const clean = typeof body?.topic === "string" ? body.topic.trim().slice(0, 60) : "";
   if (!clean) return NextResponse.json({ error: "Give Lola a topic first." }, { status: 400 });
 
+  // Work in a couple of the words the learner is practising (from the daily learning job, or their weakest).
+  const focus = await loadLearnerContext(supabase, user.id).catch(() => null);
+  const practising = focus?.weakTerms.length
+    ? `\nIf it fits the topic naturally, use one or two of these words the learner is practising: ${focus.weakTerms.slice(0, 6).join(", ")}.`
+    : "";
+
   const system = `You write short Spanish lessons for a beginner (CEFR A1), Latin American Spanish.
-Make 6 to 8 short, useful phrases (2-6 words each) about the topic. Natural, everyday, correct accents and punctuation.
+Make 6 to 8 short, useful phrases (2-6 words each) about the topic. Natural, everyday, correct accents and punctuation.${practising}
 Respond ONLY with JSON: {"title": string (English, max 4 words), "emoji": string (one emoji), "items": [{"es": string, "en": string, "note": string (optional short tip)}]}`;
 
   let lesson: Generated | null = null;

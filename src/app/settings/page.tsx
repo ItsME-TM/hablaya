@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getUser } from "@/lib/supabase/server";
 import { SettingsForm } from "@/components/SettingsForm";
+import { isAdminEmail } from "@/lib/jobRuns";
 
 export default async function SettingsPage() {
   const { supabase, user } = await getUser();
@@ -27,6 +28,11 @@ export default async function SettingsPage() {
           display_name: profile?.display_name ?? "",
         }}
       />
+      {isAdminEmail(user?.email) && (
+        <Link href="/admin/runs" className="card mt-4 block p-4 font-semibold">
+          Automation runs →<span className="block text-xs font-normal text-muted">How the daily learning job and reminders went (only you see this)</span>
+        </Link>
+      )}
     </div>
   );
 }

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getUser } from "@/lib/supabase/server";
 import { SCENARIOS, TUTOR } from "@/data/lessons";
 import { missionFor } from "@/data/missions";
-import { baseTalkLevel } from "@/lib/talkLevel";
+import { loadLearnerContext } from "@/lib/learnerContext";
+import { focusPromptLines } from "@/lib/adaptive";
 import { CALL_DEFAULTS, GEMINI_TOKEN_URL, buildCallInstructions, buildCallSetup, buildTokenRequest, liveSocketUrl } from "@/lib/callConfig";
 import { readJson } from "@/lib/validate";
 
@@ -23,22 +24,18 @@ export async function POST(req: Request) {
   const body = await readJson(req);
   const scenario = SCENARIOS.find((s) => s.id === body?.scenarioId) ?? SCENARIOS[0];
 
-  // Same personalisation as Talk: weakest words, sass setting and a level from overall progress.
-  const [{ data: weak }, { data: profile }, { count: wordsLearned }, { count: conversations }] = await Promise.all([
-    supabase.from("user_words").select("term").eq("user_id", user.id).order("times_wrong", { ascending: false }).limit(8),
-    supabase.from("profiles").select("sass").eq("id", user.id).maybeSingle(),
-    supabase.from("user_words").select("*", { count: "exact", head: true }).gte("times_correct", 1),
-    supabase.from("conversations").select("*", { count: "exact", head: true }),
-  ]);
-  const level = baseTalkLevel(wordsLearned ?? 0, conversations ?? 0);
+  // Same personalisation as Talk: the daily job's level and focus words when it has run, else from progress.
+  const ctx = await loadLearnerContext(supabase, user.id);
+  const level = ctx.level;
 
   const instructions = buildCallInstructions({
     persona: TUTOR.persona,
     tutorName: TUTOR.name,
     scene: scenario,
     level,
-    mild: profile?.sass === "mild",
-    weakList: (weak ?? []).map((w) => w.term).join(", ") || "none yet",
+    mild: ctx.mild,
+    weakList: ctx.weakList,
+    extra: focusPromptLines(ctx.strongTerms, ctx.recentScenes, scenario.id),
     mission: missionFor(scenario.id),
   });
   const model = process.env.GEMINI_LIVE_MODEL || CALL_DEFAULTS.model;

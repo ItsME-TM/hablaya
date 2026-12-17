@@ -8,7 +8,9 @@ import { awardBadges, recordActivity, safeDay } from "@/lib/awards";
 import { int, isUuid, readJson } from "@/lib/validate";
 import { TALK_FORMAT_INSTRUCTIONS, finalizeReply, missionInstructions, parseGoals, type TalkReply } from "@/lib/talkFormat";
 import { missionFor } from "@/data/missions";
-import { adjustLevel, baseTalkLevel, levelRules, type TalkLevel } from "@/lib/talkLevel";
+import { adjustLevel, levelRules, type TalkLevel } from "@/lib/talkLevel";
+import { loadLearnerContext } from "@/lib/learnerContext";
+import { focusPromptLines } from "@/lib/adaptive";
 
 type Turn = { role: "user" | "assistant"; content: string };
 
@@ -44,28 +46,30 @@ const HISTORY_TURNS = 8;
 
 /**
  * What the prompt needs about the learner. It doesn't change during a conversation, so it's loaded once
- * per conversation (per server process) instead of with 4 database queries on every turn.
+ * per conversation (per server process) instead of with several database queries on every turn. Once the
+ * daily learning job has run, the level and words come from its learner_focus (see lib/learnerContext).
  */
-type Personal = { weakList: string; mild: boolean; base: TalkLevel; expires: number };
+type Personal = { weakList: string; mild: boolean; base: TalkLevel; extra: string; expires: number };
 const PERSONAL_FOR_MS = 30 * 60_000;
 const personal = new Map<string, Personal>();
 
-async function loadPersonal(supabase: Awaited<ReturnType<typeof getUser>>["supabase"], userId: string, conversationId: string) {
+async function loadPersonal(
+  supabase: Awaited<ReturnType<typeof getUser>>["supabase"],
+  userId: string,
+  conversationId: string,
+  sceneId: string,
+) {
   const key = `${userId}:${conversationId}`;
   const now = Date.now();
   const hit = personal.get(key);
   if (hit && hit.expires > now) return hit;
 
-  const [{ data: weak }, { data: profile }, { count: wordsLearned }, { count: conversations }] = await Promise.all([
-    supabase.from("user_words").select("term").eq("user_id", userId).order("times_wrong", { ascending: false }).limit(8),
-    supabase.from("profiles").select("sass").eq("id", userId).maybeSingle(),
-    supabase.from("user_words").select("*", { count: "exact", head: true }).gte("times_correct", 1),
-    supabase.from("conversations").select("*", { count: "exact", head: true }),
-  ]);
+  const ctx = await loadLearnerContext(supabase, userId);
   const value: Personal = {
-    weakList: (weak ?? []).map((w) => w.term).join(", ") || "none yet",
-    mild: profile?.sass === "mild",
-    base: baseTalkLevel(wordsLearned ?? 0, conversations ?? 0),
+    weakList: ctx.weakList,
+    mild: ctx.mild,
+    base: ctx.level,
+    extra: focusPromptLines(ctx.strongTerms, ctx.recentScenes, sceneId),
     expires: now + PERSONAL_FOR_MS,
   };
   for (const [k, v] of personal) if (v.expires <= now) personal.delete(k); // keep the cache small
@@ -100,7 +104,7 @@ export async function POST(req: Request) {
   const userId = user.id;
 
   // Personalise: weakest words to work in, and how hard to talk (overall progress + this conversation so far).
-  const { weakList, mild, base } = await loadPersonal(supabase, userId, conversationId);
+  const { weakList, mild, base, extra } = await loadPersonal(supabase, userId, conversationId, scenario.id);
   const recent = { mistakes: int(body.mistakes, 0, 3, 0), clean: int(body.clean, 0, 3, 0) };
   const level = adjustLevel(base, recent);
   const opening = history.length === 1 && history[0].role === "user" && history[0].content === START;
@@ -114,7 +118,7 @@ You are helping a learner practise SPEAKING Spanish.
 Always:
 - Use Latin American Spanish, stay in the scene and end with a question to keep talking. A little sass in Spanish is welcome if it matches their level.
 - If the learner's last message has a mistake, give a one-line correction in English in your voice: a playful jab, the fix, and a hopeful nudge. Otherwise none.
-- When natural, reuse these words the learner struggles with: ${weakList}.
+- When natural, reuse these words the learner struggles with: ${weakList}.${extra ? `\n${extra}` : ""}
 - Their messages come from speech recognition: ignore missing accents and punctuation, and if a word looks garbled, guess what they meant and carry on.
 ${TALK_FORMAT_INSTRUCTIONS}${mission ? `\n\n${missionInstructions(mission)}` : ""}
 
@@ -157,6 +161,20 @@ ${levelRules(level)}`;
       corrections,
       updated_at: new Date().toISOString(),
     });
+    // The fix goes to the daily learning job, which turns the day's fixes into Review cards. It's a separate
+    // table so the job only reads new rows; if migration 0012 isn't run yet the insert just fails quietly.
+    const said = [...history].reverse().find((t) => t.role === "user" && !t.content.startsWith("(Start"))?.content;
+    if (reply.correction && said) {
+      const { error } = await supabase.from("learning_mistakes").insert({
+        user_id: userId,
+        source: "talk",
+        scenario: scenario.id,
+        conversation_id: conversationId,
+        said: said.slice(0, 500),
+        fix: reply.correction.slice(0, 500),
+      });
+      if (error) console.warn("[chat] mistake not saved for Review:", error.message);
+    }
     // XP for each learner reply (not for the hidden opening message), and a badge for the first conversation.
     const userTurns = history.filter((t) => t.role === "user" && !t.content.startsWith("(Start")).length;
     if (userTurns > 0) await Promise.all([recordActivity(supabase, day, XP.talkTurn), awardBadges(supabase, userId, ["first_talk"])]);

@@ -44,8 +44,10 @@ Create a file called **`.env.local`** in the project folder (you can start from 
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | optional (reminders) | See **Practice reminders** below |
 | `VAPID_PRIVATE_KEY` | optional (reminders) | See **Practice reminders** below. Secret: never share it |
 | `VAPID_SUBJECT` | optional (reminders) | `mailto:` + an email address push services can contact |
-| `SUPABASE_SERVICE_ROLE_KEY` | optional (reminders) | Supabase → Project Settings → API → `service_role` key. Secret: server only |
+| `SUPABASE_SERVICE_ROLE_KEY` | optional (reminders, daily job) | Supabase → Project Settings → API → `service_role` key. Secret: server only |
 | `REMINDER_CRON_SECRET` | optional (reminders) | Any long random string; the same value goes into the GitHub secret |
+| `ADAPTIVE_CRON_SECRET` | optional (daily job) | Any long random string for the daily learning job; the same value goes into the GitHub secret. Falls back to `REMINDER_CRON_SECRET` |
+| `ADMIN_EMAILS` | optional (run log) | Your sign-in email (comma separated for more). These accounts can open **Automation runs** at `/admin/runs` |
 
 ---
 
@@ -135,6 +137,59 @@ On iPhone it works in the **home-screen app** (iOS 16.4 or later), not in a Safa
    it by hand from the Actions tab to test.
 
 Without these, Settings just says reminders aren't set up, and everything else works.
+
+## Daily learning job (optional)
+
+Once a day, the app looks back at each learner's day and adapts:
+
+- **Progress record:** one row per learner per day in `learner_daily` (XP, lessons, answers, new words, words
+  learned and due, Talk chats, turns and corrections, calls and call minutes).
+- **Mistakes into Review:** Talk corrections (saved in `learning_mistakes`) and what the learner said on calls
+  (saved in `call_logs` when a call ends) become up to 6 short Review cards a day, due right away. Words they
+  already had come up again.
+- **Lola adapts:** the last 7 days of Talk set her level (one step easier at 50% or more corrections, one harder
+  at 15% or less, once there are 6+ answers), and `learner_focus` keeps the words Talk, calls and AI lessons work
+  in, plus words Lola can use freely and recent scenes.
+- **Tables stay small:** daily records older than 120 days roll into `learner_monthly`; raw answers and practice
+  sessions older than 180 days are removed; used mistakes go after 30 days; call text is trimmed after 30 days
+  and call rows after a year; the text of Talk chats untouched for 180 days is cleared (the row stays, it counts
+  toward the level). Review words (`user_words`), streak days and lesson stars are never touched. Each run only
+  reads that day's rows and the mistakes and calls not used yet.
+
+Setup:
+
+1. Run `supabase/migrations/0012_adaptive_daily.sql` in the Supabase SQL Editor.
+2. In Vercel, add `SUPABASE_SERVICE_ROLE_KEY` (if it isn't there yet) and a long random `ADAPTIVE_CRON_SECRET`,
+   then redeploy. `GEMINI_API_KEY` (or `OPENROUTER_API_KEY`) makes the Review cards.
+3. In GitHub → Settings → Secrets and variables → Actions, add `APP_URL` (your Vercel URL) and
+   `ADAPTIVE_CRON_SECRET` (same value). `.github/workflows/adaptive-daily.yml` runs every day at 00:20 UTC
+   (05:50 in Sri Lanka). If GitHub skips a day, the next run catches up on up to 7 days. You can also run it
+   by hand from the Actions tab, for every day not done yet or for one day.
+
+Until migration 0012 is run, Talk and calls work exactly as before and just don't save mistakes or calls.
+
+## Automation runs (admin)
+
+`/admin/runs` shows how each automated job went: the daily learning job and the practice reminders. Every call
+of a job's route is logged in `job_runs` (made by migration 0012): when it ran, ok or failed, how long it took,
+what it did (learners done, cards added, reminders sent, rows cleaned) and the error message. It also shows:
+
+- **Each job's state:** working, failing (the last call failed or was cut off by the time limit), late (no call
+  for longer than its schedule, so GitHub skipped it or its secrets are missing) or never run.
+- **Wrong secret:** a call whose secret doesn't match is logged as "rejected" (at most once every 10 minutes).
+- **Setup:** which Vercel settings are present (never their values).
+- **Days:** the daily learning job's last 14 days, with learners and cards.
+- **GitHub log:** each call links to its GitHub Actions run.
+- **Run now:** a button on each job runs it straight away from the page, with the server's own secret (it never
+  reaches the browser). Each call shows its HTTP status, how long it took and the job's full answer, and is
+  logged like a scheduled run (marked "Run now"). The daily job takes an optional day.
+- **HTTP status and full answer:** every logged call shows its HTTP status (needs migration
+  `0013_job_runs_http_status.sql`) and, under Full answer, everything the job sent back.
+
+To open it, add `ADMIN_EMAILS` (your sign-in email) in Vercel and redeploy. Admins see an **Admin** button at the top of
+Home and an **Automation runs** link at the bottom of Settings; for anyone else the page doesn't exist. It needs `SUPABASE_SERVICE_ROLE_KEY`.
+Run-log rows older than 90 days are removed by the daily job's cleanup. Times show in Sri Lanka time; set
+`ADMIN_TIME_ZONE` (for example `Europe/Madrid`) to change it.
 
 ## Install on iPhone
 

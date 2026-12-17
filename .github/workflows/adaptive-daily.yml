@@ -1,0 +1,67 @@
+name: Daily learning job
+
+# Once a day, ask the app to record each learner's progress for the day, turn Talk and call mistakes into
+# Review cards, set Lola's level and focus words, and tidy old data (api/adaptive/daily).
+# 00:20 UTC is 05:50 in Colombo: the UTC day has just ended, and Lola is up to date before the morning.
+# GitHub sometimes skips or delays scheduled runs; the app catches up on up to 7 missed days by itself,
+# and you can run it by hand from the Actions tab (optionally for one day).
+#
+# Needs repository secrets: APP_URL (e.g. https://your-app.vercel.app) and ADAPTIVE_CRON_SECRET (the same
+# value as the app's ADAPTIVE_CRON_SECRET env var). REMINDER_CRON_SECRET works too if you'd rather reuse it.
+# Without them the job just says so and stops.
+on:
+  schedule:
+    - cron: "20 0 * * *"
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "Redo one UTC day (YYYY-MM-DD). Leave empty to do every day not done yet."
+        required: false
+        default: ""
+
+concurrency:
+  group: adaptive-daily
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Run the daily learning job
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          SECRET: ${{ secrets.ADAPTIVE_CRON_SECRET || secrets.REMINDER_CRON_SECRET }}
+          DAY: ${{ github.event.inputs.day }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$SECRET" ]; then
+            echo "APP_URL or ADAPTIVE_CRON_SECRET (or REMINDER_CRON_SECRET) secret not set; skipping."
+            exit 0
+          fi
+          if [ -n "$DAY" ] && ! echo "$DAY" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+            echo "Day must look like 2026-12-17."
+            exit 1
+          fi
+          cursor=""
+          # Each call does part of the work and says whether there's more. 40 calls is far more than needed.
+          for i in $(seq 1 40); do
+            body=$(jq -nc --arg day "$DAY" --arg cursor "$cursor" \
+              '{} + (if $day != "" then {day: $day} else {} end) + (if $cursor != "" then {cursor: $cursor} else {} end)')
+            res=$(curl --fail-with-body --silent --show-error --max-time 90 \
+              -X POST "$APP_URL/api/adaptive/daily" \
+              -H "Authorization: Bearer $SECRET" \
+              -H "X-Run-Trigger: $GITHUB_EVENT_NAME" \
+              -H "X-Run-Url: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+              -H "Content-Type: application/json" \
+              -d "$body")
+            echo "$res"
+            if [ "$(echo "$res" | jq -r '.more')" != "true" ]; then
+              exit 0
+            fi
+            cursor=$(echo "$res" | jq -r '.cursor // ""')
+            # A day asked for by hand is done after its own calls; don't run on into other days.
+            if [ -n "$DAY" ] && [ -z "$cursor" ]; then
+              exit 0
+            fi
+          done
+          echo "Stopped after 40 calls; the next run carries on."
