@@ -24,7 +24,8 @@ import { TALK_LEVEL_NAMES, type TalkLevel } from "@/lib/talkLevel";
 /**
  * Live call with Profe Lola (test). The phone talks straight to Google Gemini's live voice over a WebSocket,
  * like a phone call: Lola hears you as you speak, answers in her own voice, and you can cut in while she talks.
- * Our server only hands out a single-use token (api/call/session). Nothing is saved yet.
+ * Our server only hands out a single-use token (api/call/session). When the call ends, what was said goes to
+ * api/call/save, and the daily learning job turns the learner's lines into Review cards.
  * The conversation shows as chat bubbles. When Lola finishes a turn, api/call/help fetches the English of her
  * line (the 🌐 button on her bubble) and 3 replies the learner could say (the 💡 Hint button).
  */
@@ -127,11 +128,17 @@ export default function CallPage() {
   const lastLolaRef = useRef<string | null>(null);
   const helpAsked = useRef<Set<string>>(new Set());
   const startedAt = useRef(0);
+  /** This call's id, and whether its lines were already sent (hang-up and page close can both fire). */
+  const callId = useRef<string | null>(null);
+  const callSaved = useRef(true);
   const bottom = useRef<HTMLDivElement>(null);
 
   // Hang up if the page goes away mid-call.
   useEffect(() => {
-    const onHide = () => closeCall(callRef.current);
+    const onHide = () => {
+      saveCall();
+      closeCall(callRef.current);
+    };
     window.addEventListener("pagehide", onHide);
     return () => {
       window.removeEventListener("pagehide", onHide);
@@ -151,7 +158,29 @@ export default function CallPage() {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [lines]);
 
+  /** Sends what was said to api/call/save once per call, if the call went live and the learner spoke. */
+  function saveCall() {
+    if (callSaved.current || !callId.current || !startedAt.current || !scenarioRef.current) return;
+    const lines = linesRef.current.map(({ who, text }) => ({ who, text }));
+    if (!lines.some((l) => l.who === "you" && l.text.trim())) return;
+    callSaved.current = true;
+    // keepalive lets the request finish even if the page is closing.
+    void fetch("/api/call/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        id: callId.current,
+        scenarioId: scenarioRef.current,
+        level: levelRef.current,
+        seconds: Math.round((Date.now() - startedAt.current) / 1000),
+        lines: lines.slice(-120).map((l) => ({ ...l, text: l.text.slice(0, 300) })),
+      }),
+    }).catch(() => undefined);
+  }
+
   function hangUp(reason?: string) {
+    saveCall();
     const call = callRef.current;
     callRef.current = null;
     closeCall(call);
@@ -312,6 +341,8 @@ export default function CallPage() {
     void ctx.resume();
     setScenarioId(id);
     scenarioRef.current = id;
+    callId.current = crypto.randomUUID();
+    callSaved.current = false;
     setPhase("connecting");
     setLines([]);
     linesRef.current = [];
