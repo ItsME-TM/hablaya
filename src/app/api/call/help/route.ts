@@ -3,6 +3,7 @@ import { getUser } from "@/lib/supabase/server";
 import { SCENARIOS, TUTOR } from "@/data/lessons";
 import { HELP_DEFAULTS, HELP_MAX_CHARS, buildHelpPrompt, cleanHelpLines, parseHelp, type CallHelp } from "@/lib/callConfig";
 import { int, readJson, str } from "@/lib/validate";
+import { gemini, geminiText, toGeminiRequest } from "@/lib/gemini";
 import type { TalkLevel } from "@/lib/talkLevel";
 
 /**
@@ -33,27 +34,23 @@ export async function POST(req: Request) {
 }
 
 async function fromGemini(system: string, prompt: string): Promise<CallHelp | null> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return null;
-  const model = process.env.GEMINI_HELP_MODEL || HELP_DEFAULTS.gemini;
+  if (!process.env.GEMINI_API_KEY) return null;
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.5, maxOutputTokens: 500 },
-      }),
-      signal: AbortSignal.timeout(8_000),
-    });
+    const messages = [
+      { role: "system" as const, content: system },
+      { role: "user" as const, content: prompt },
+    ];
+    const res = await gemini(
+      "generateContent",
+      (model) => toGeminiRequest(messages, { model, maxTokens: 500, temperature: 0.5, json: true }),
+      AbortSignal.timeout(8_000),
+      process.env.GEMINI_HELP_MODEL,
+    );
     if (!res.ok) {
       console.error(`[call help] Gemini ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
       return null;
     }
-    const data = await res.json();
-    const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
-    return parseHelp(text);
+    return parseHelp(geminiText(await res.json()));
   } catch (err) {
     console.error("[call help] Gemini failed:", err);
     return null;

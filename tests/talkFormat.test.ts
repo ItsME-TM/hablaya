@@ -106,3 +106,25 @@ test("saved talk keeps mission goals", () => {
   const raw = JSON.stringify({ conversationId: "c", scenarioId: "cafe", savedAt: 1000, goals: [1, "x", 2], turns: [{ role: "user", content: "hola" }] });
   assert.deepEqual(parseSavedTalk(raw, 2000)?.goals, [1, 2]);
 });
+
+test("parseTagged never shows the GOALS line as a correction when FIX is empty", () => {
+  const p = parseTagged("ES: Hola, soy Lola. ¿Cómo te llamas?\nEN: Hi, I'm Lola. What's your name?\nFIX:\nGOALS: none");
+  assert.equal(p.es, "Hola, soy Lola. ¿Cómo te llamas?");
+  assert.equal(p.fix, null);
+});
+
+test("parseTagged keeps an empty EN from swallowing the FIX line", () => {
+  const p = parseTagged("ES: Hola.\nEN:\nFIX: none\nGOALS: none");
+  assert.equal(p.en, "");
+  assert.equal(p.fix, null);
+});
+
+test("parseTagged drops a label that lands inside FIX", () => {
+  assert.equal(parseTagged("ES: Hola.\nEN: Hi.\nFIX: GOALS: none").fix, null);
+});
+
+test("parseTagged still reads text that starts on the line after its label", () => {
+  const p = parseTagged("ES:\nHola, Tushan.\nEN:\nHello, Tushan.\nFIX: none");
+  assert.equal(p.es, "Hola, Tushan.");
+  assert.equal(p.en, "Hello, Tushan.");
+});
