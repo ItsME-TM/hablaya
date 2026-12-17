@@ -574,3 +574,312 @@ html, body { overflow-x: clip; }
   .fx-twinkle, .fx-flash { animation: none; opacity: 1; }
   .fx-flicker, .fx-orbit, .fx-storm-flash { animation: none; }
 }
+
+/*
+ * Launch intro (src/components/SplashScreen.tsx). 1.75s in all: the white bubble from the app icon
+ * says "¡Ya!", voice rings spread, little phrase bubbles drift up, then the name rises in and it all
+ * fades out. Coral in both themes, like the icon. The first frame matches public/splash (iPhone).
+ */
+html[data-splash="off"] .hy-splash {
+  display: none;
+}
+
+.hy-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow: hidden;
+  background: #e2604f;
+  cursor: pointer;
+  animation: hy-splash-out 380ms cubic-bezier(0.4, 0, 1, 1) 1370ms forwards;
+}
+
+.hy-splash[data-leaving] {
+  animation: hy-splash-out 240ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.hy-splash-glow {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(circle at 50% 46%, rgba(255, 196, 150, 0.45), transparent 32%),
+    radial-gradient(ellipse at 50% 110%, rgba(201, 79, 62, 0.65), transparent 60%);
+  opacity: 0;
+  animation: hy-splash-glow 720ms cubic-bezier(0.32, 0.72, 0, 1) 80ms forwards;
+}
+
+/* A zero-size box at the screen's centre: the bubble sits centred on it, like the launch image. */
+.hy-splash-group {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  animation: hy-splash-lift 480ms cubic-bezier(0.32, 0.72, 0, 1) 480ms forwards;
+}
+
+.hy-splash-mark {
+  position: absolute;
+  left: -64px;
+  top: -65.5px;
+  width: 128px;
+  height: 131px;
+}
+
+.hy-splash-bubble {
+  position: relative;
+  display: block;
+  overflow: visible;
+  transform-origin: 21% 99%;
+  animation: hy-splash-talk 560ms cubic-bezier(0.32, 0.72, 0, 1) 100ms both;
+  filter: drop-shadow(0 10px 24px rgba(122, 35, 24, 0.28));
+}
+
+.hy-splash-ya {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 128px;
+  height: 108px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: #e2604f;
+}
+
+.hy-splash-ya-char {
+  display: inline-block;
+  opacity: 0;
+  animation: hy-splash-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.hy-splash-ring {
+  position: absolute;
+  left: 34px;
+  top: 24px;
+  width: 60px;
+  height: 60px;
+  border-radius: 9999px;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  opacity: 0;
+  animation: hy-splash-ring 950ms cubic-bezier(0.22, 0.61, 0.36, 1) 300ms forwards;
+}
+
+.hy-splash-ring-2 {
+  animation-delay: 540ms;
+}
+
+.hy-splash-chip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0;
+  animation: hy-splash-chip 1150ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.hy-splash-chip-1 {
+  margin: -210px 0 0 -150px;
+  animation-delay: 180ms;
+}
+
+.hy-splash-chip-2 {
+  margin: -150px 0 0 70px;
+  animation-delay: 320ms;
+}
+
+.hy-splash-chip-3 {
+  margin: 190px 0 0 -40px;
+  animation-delay: 460ms;
+}
+
+.hy-splash-word {
+  position: absolute;
+  top: 84px;
+  left: 0;
+  transform: translateX(-50%);
+  display: flex;
+  white-space: nowrap;
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 38px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: #fff;
+}
+
+.hy-splash-letter {
+  display: inline-block;
+  opacity: 0;
+  animation: hy-splash-letter 520ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.hy-splash-accent {
+  color: #ffe08a;
+}
+
+.hy-splash-tagline {
+  position: absolute;
+  top: 132px;
+  left: 0;
+  margin: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.26em;
+  color: rgba(255, 255, 255, 0.85);
+  opacity: 0;
+  animation: hy-splash-tagline 520ms cubic-bezier(0.32, 0.72, 0, 1) 940ms forwards;
+}
+
+@keyframes hy-splash-out {
+  to {
+    opacity: 0;
+    transform: scale(1.05);
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+@keyframes hy-splash-glow {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes hy-splash-lift {
+  to {
+    transform: translateY(-40px);
+  }
+}
+
+@keyframes hy-splash-talk {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.12, 1.08) rotate(-3deg);
+  }
+  65% {
+    transform: scale(0.97, 1) rotate(1deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes hy-splash-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.3);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes hy-splash-ring {
+  0% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(4.2);
+  }
+}
+
+@keyframes hy-splash-chip {
+  0% {
+    opacity: 0;
+    transform: translateY(24px) scale(0.8);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-36px) scale(1);
+  }
+}
+
+@keyframes hy-splash-letter {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes hy-splash-tagline {
+  from {
+    opacity: 0;
+    letter-spacing: 0.5em;
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.26em;
+  }
+}
+
+/* Reduce Motion: nothing bounces, rises or ripples; the bubble and name show still, then fade out. */
+@media (prefers-reduced-motion: reduce) {
+  .hy-splash,
+  .hy-splash * {
+    animation: none !important;
+  }
+  .hy-splash {
+    animation: hy-splash-fade 300ms ease 400ms forwards !important;
+  }
+  .hy-splash[data-leaving] {
+    animation: hy-splash-fade 150ms ease forwards !important;
+  }
+  .hy-splash-group {
+    transform: translateY(-40px);
+  }
+  .hy-splash-ya-char,
+  .hy-splash-letter,
+  .hy-splash-tagline,
+  .hy-splash-glow {
+    opacity: 1;
+  }
+  .hy-splash-ring,
+  .hy-splash-chip {
+    display: none;
+  }
+}
+
+@keyframes hy-splash-fade {
+  to {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
