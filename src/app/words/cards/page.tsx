@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { Flashcards } from "@/components/Flashcards";
 import { Lola } from "@/components/Lola";
 
@@ -10,7 +10,7 @@ const CARDS_PER_ROUND = 20;
 
 /** Flashcards from My words: the phrases coming up for review soonest (the shakiest) first. */
 export default async function FlashcardsPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const { data } = await supabase
     .from("user_words")
     .select("term, translation")

@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
 /** Every word met so far with a 0–5 mastery bar (from the spaced-repetition streak). */
 export default async function WordsPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const { data } = await supabase
     .from("user_words")
     .select("term, translation, repetitions, times_correct, times_wrong, next_review")

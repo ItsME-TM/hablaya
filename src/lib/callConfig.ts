@@ -8,9 +8,14 @@
  */
 import { levelRules, type TalkLevel } from "./talkLevel.ts";
 
-/** Defaults; each can be overridden with an env var (see README). */
+/**
+ * Defaults; each can be overridden with an env var (see README).
+ * The model was gemini-2.5-flash-native-audio-preview-12-2025 until Dec 2026. Google lists that one for
+ * shutdown from Nov 17, 2026 and keeps Gemini 2.5 for earlier users only, so calls now use the Gemini 3.1
+ * live model, which is also free on the free tier and starts replying faster (it thinks minimally by default).
+ */
 export const CALL_DEFAULTS = {
-  model: "gemini-2.5-flash-native-audio-preview-12-2025",
+  model: "gemini-3.1-flash-live-preview",
   voice: "Aoede",
 } as const;
 

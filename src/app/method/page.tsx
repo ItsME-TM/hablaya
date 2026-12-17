@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { LESSONS, UNITS } from "@/data/lessons";
 import { currentUnit } from "@/lib/jump";
 import { knownWords } from "@/lib/method";
@@ -10,7 +10,7 @@ import { MethodClient } from "@/components/MethodClient";
  * learn one piece, recall it, ask why, explain it simply, use it, connect it to other subjects.
  */
 export default async function MethodPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const [progress, due] = await Promise.all([
     supabase.from("lesson_progress").select("lesson_slug, crowns"),
     supabase.from("user_words").select("term", { count: "exact", head: true }).lte("next_review", new Date().toISOString()),

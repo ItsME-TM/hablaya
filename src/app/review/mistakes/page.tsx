@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { ALL_ITEMS } from "@/data/lessons";
 import { getDrillProfile } from "@/lib/lessonSource";
 import { buildReviewExercises } from "@/lib/exercises";
@@ -17,7 +17,7 @@ const MISTAKES_PER_SESSION = 12;
  * It counts as a review, so it also earns a heart back.
  */
 export default async function MistakesPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const [{ data }, profile] = await Promise.all([
     supabase
       .from("user_words")

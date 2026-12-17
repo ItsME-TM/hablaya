@@ -1,4 +1,4 @@
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { ALL_ITEMS, LESSONS, UNITS, poolFor } from "@/data/lessons";
 import { getDrillProfile } from "@/lib/lessonSource";
 import { buildPlacementExercises } from "@/lib/exercises";
@@ -10,7 +10,7 @@ import { Drill } from "@/components/Drill";
  * up to the first miss (checked again on the server in api/progress).
  */
 export default async function PlacementPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const profile = await getDrillProfile(supabase);
   const ordered = UNITS.map((u, i) => ({
     slug: `unit:${i}`,

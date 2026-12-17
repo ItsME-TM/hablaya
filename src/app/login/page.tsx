@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -11,6 +10,8 @@ export default function LoginPage() {
   async function send(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    // The Supabase client is loaded only when the form is sent, so the sign-in page itself opens faster.
+    const { createClient } = await import("@/lib/supabase/client");
     const supabase = createClient();
     // Temporary: password sign-in skips the magic-link email (Supabase's built-in mailer is rate-limited).
     if (password) {

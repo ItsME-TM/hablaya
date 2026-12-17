@@ -52,7 +52,7 @@ test("call instructions add mild mode and mission goals when given", () => {
 
 test("call setup asks Gemini for spoken replies in Lola's voice, with captions", () => {
   const s = buildCallSetup({ model: CALL_DEFAULTS.model, voice: CALL_DEFAULTS.voice, instructions: "hi" });
-  assert.equal(s.model, "models/gemini-2.5-flash-native-audio-preview-12-2025");
+  assert.equal(s.model, "models/gemini-3.1-flash-live-preview");
   assert.deepEqual(s.generationConfig.responseModalities, ["AUDIO"]);
   assert.equal(s.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, "Aoede");
   assert.deepEqual(s.systemInstruction, { parts: [{ text: "hi" }] });
@@ -145,4 +145,9 @@ test("cleanHelpLines keeps the last lines, trims and drops empty ones", () => {
   assert.deepEqual(cleanHelpLines("nope"), []);
   assert.equal(cleanHelpLines([{ who: "hacker", text: "x".repeat(1000) }])[0].text.length, HELP_MAX_CHARS);
   assert.equal(cleanHelpLines([{ who: "hacker", text: "x" }])[0].who, "you");
+});
+
+test("calls default to a live model Google isn't retiring", () => {
+  assert.equal(CALL_DEFAULTS.model, "gemini-3.1-flash-live-preview");
+  assert.doesNotMatch(CALL_DEFAULTS.model, /^gemini-2\./);
 });

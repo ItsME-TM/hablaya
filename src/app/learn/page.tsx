@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { LESSONS, SECTIONS, UNITS, type Lesson } from "@/data/lessons";
 import { getAiLessons } from "@/lib/lessonSource";
 import { AiLessonForm } from "@/components/AiLessonForm";
@@ -20,7 +20,7 @@ type Node = { lesson: Lesson; crowns: number; legendary: boolean; state: "done" 
 type ProgressRow = { lesson_slug: string; crowns: number; legendary?: boolean };
 
 export default async function LearnPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const [progress, aiLessons] = await Promise.all([loadProgress(supabase), getAiLessons(supabase)]);
   const crowns = new Map(progress.map((p) => [p.lesson_slug, p.crowns]));
   const doneSlugs = progress.filter((p) => p.crowns > 0).map((p) => p.lesson_slug);
@@ -186,7 +186,7 @@ export default async function LearnPage() {
 }
 
 /** Path progress. Falls back to the columns before migration 0004 (no `legendary`) so the path still loads. */
-async function loadProgress(supabase: Awaited<ReturnType<typeof getUser>>["supabase"]): Promise<ProgressRow[]> {
+async function loadProgress(supabase: Awaited<ReturnType<typeof getClient>>): Promise<ProgressRow[]> {
   const withLegendary = await supabase.from("lesson_progress").select("lesson_slug, crowns, legendary");
   if (!withLegendary.error) return (withLegendary.data ?? []) as ProgressRow[];
   const basic = await supabase.from("lesson_progress").select("lesson_slug, crowns");

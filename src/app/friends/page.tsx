@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { FriendsClient } from "@/components/FriendsClient";
 
 export const dynamic = "force-dynamic";
 
 /** Friends: your code, add by code, friends' streaks and weekly XP, friend quests. */
 export default async function FriendsPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const { data: code, error } = await supabase.rpc("my_friend_code");
 
   return (

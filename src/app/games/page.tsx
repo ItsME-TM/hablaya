@@ -1,11 +1,11 @@
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { GAMES, MIN_POOL } from "@/lib/games";
 import { getGamePhraseCount } from "@/lib/gamePoolServer";
 import { GamesHub } from "@/components/games/GamesHub";
 import { Lola } from "@/components/Lola";
 
 export default async function GamesPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const fromLessons = await getGamePhraseCount(supabase);
 
   return (

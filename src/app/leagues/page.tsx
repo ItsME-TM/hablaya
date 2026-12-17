@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { addDays, todayRef } from "@/lib/progress";
 import { GEMS, LEAGUE_TIERS, leagueDaysLeft, leagueTier, leagueZone, weekStart, type LeagueZone } from "@/lib/rewards";
 import { Lola } from "@/components/Lola";
@@ -18,7 +18,7 @@ const ZONE_STYLE: Record<LeagueZone, string> = {
 
 /** Weekly league: the learner's group this week (from league_standings), ranked by XP. */
 export default async function LeaguesPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const [standings, { data: activity }, avatars] = await Promise.all([
     supabase.rpc("league_standings"),
     // The newest local day the browser recorded tells us the learner's "today" (the server only knows UTC).

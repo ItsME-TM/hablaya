@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { currentHearts } from "@/lib/progress";
 import { ShopClient } from "@/components/ShopClient";
 import { Avatar } from "@/components/Avatar";
@@ -8,7 +8,7 @@ import { loadMyLook } from "@/lib/avatarServer";
 export const dynamic = "force-dynamic";
 
 export default async function ShopPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const [wallet, { data: profile }, myLook] = await Promise.all([
     supabase.from("wallets").select("gems, xp_boost_until").maybeSingle(),
     supabase.from("profiles").select("streak_freezes, hearts, hearts_at").maybeSingle(),

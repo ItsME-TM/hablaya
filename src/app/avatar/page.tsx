@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { loadMyAvatar } from "@/lib/avatarServer";
 import { AvatarStudio } from "@/components/AvatarStudio";
 import { Avatar } from "@/components/Avatar";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /** Wardrobe: dress up your avatar and buy costume pieces with gems. */
 export default async function AvatarPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const [mine, wallet, { data: badges }] = await Promise.all([
     loadMyAvatar(supabase),
     supabase.from("wallets").select("gems").maybeSingle(),
