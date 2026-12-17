@@ -160,7 +160,7 @@ export function secondsLabel(ms: number): string {
  * A small, fast text model on the same free Gemini key. One request per Lola turn, made when she finishes
  * talking, so the translation and hints are ready by the time the learner taps.
  */
-export const HELP_DEFAULTS = { gemini: "gemini-2.5-flash-lite", groq: "llama-3.1-8b-instant" } as const;
+export const HELP_DEFAULTS = { gemini: "gemini-3.1-flash-lite", groq: "llama-3.1-8b-instant" } as const;
 export const HELP_MAX_LINES = 6;
 export const HELP_MAX_CHARS = 400;
 

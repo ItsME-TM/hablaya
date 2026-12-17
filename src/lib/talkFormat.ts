@@ -40,10 +40,13 @@ const NONE = /^(none|null|n\/a|-|no)\.?$/i;
 /** Reads whatever has arrived so far. `esDone` is true once the EN line has started. */
 export function parseTagged(text: string): { es: string; en: string; fix: string | null; esDone: boolean } {
   const t = text.replace(/\*\*/g, "").replace(/\r/g, "");
-  const es = t.match(/(?:^|\n)\s*ES:\s*([\s\S]*?)(?=\n\s*(?:EN|FIX|GOALS):|$)/i);
-  const en = t.match(/(?:^|\n)\s*EN:\s*([\s\S]*?)(?=\n\s*(?:FIX|GOALS):|$)/i);
-  const fix = t.match(/(?:^|\n)\s*FIX:\s*([\s\S]*?)(?=\n\s*GOALS:|$)/i);
-  const fixText = fix ? fix[1].trim() : "";
+  // [ \t]* after a label, not \s*: an empty line like "FIX:" must not swallow the line break and then read
+  // the next line ("GOALS: none") as its text.
+  const es = t.match(/(?:^|\n)\s*ES:[ \t]*([\s\S]*?)(?=\n\s*(?:EN|FIX|GOALS):|$)/i);
+  const en = t.match(/(?:^|\n)\s*EN:[ \t]*([\s\S]*?)(?=\n\s*(?:FIX|GOALS):|$)/i);
+  const fix = t.match(/(?:^|\n)\s*FIX:[ \t]*([\s\S]*?)(?=\n\s*GOALS:|$)/i);
+  // A label line can still sneak in (e.g. "FIX: GOALS: none"): never show a label as a correction.
+  const fixText = fix ? fix[1].trim().replace(/^(?:GOALS|EN|ES|FIX):.*$/is, "") : "";
   // Some models leave out the "ES:" label and start straight with the Spanish: then everything before
   // the first EN:/FIX: line is the Spanish. (While "ES:" is still arriving, show nothing yet.)
   const unlabeled = es || /^\s*(E|ES|ES:)?\s*$/i.test(t) ? "" : t.split(/(?:^|\n)\s*(?:EN|FIX|GOALS):/i)[0].trim();

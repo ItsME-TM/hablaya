@@ -8,18 +8,43 @@
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
 
-/** gemini-2.5-flash-lite: fast, free on Google's free tier, no hidden "thinking" by default. */
-export const GEMINI_CHAT_DEFAULT = "gemini-2.5-flash-lite";
+/**
+ * Google's text models to try, in order. Google stops offering older models to new API keys (on Dec 17 the
+ * key got "gemini-2.5-flash-lite is no longer available to new users", a 404), so a model that answers 404
+ * is skipped for the rest of this server process and the next one is tried.
+ * gemini-3.1-flash-lite: Google's stable fast model; it thinks only minimally by default, so replies start quickly.
+ */
+export const GEMINI_TEXT_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash-lite"] as const;
+export const GEMINI_CHAT_DEFAULT = GEMINI_TEXT_MODELS[0];
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 /** How long to wait for the first piece of text, and between pieces after that. */
 const FIRST_TEXT_MS = 8_000;
 const IDLE_MS = 8_000;
 
 export const hasGemini = () => !!process.env.GEMINI_API_KEY;
-const model = () => process.env.GEMINI_CHAT_MODEL || GEMINI_CHAT_DEFAULT;
+
+/** Models that answered "not found" in this server process. */
+const gone = new Set<string>();
+
+/** The models to try: the env override first (if set), then the defaults, minus any that answered 404. */
+export function modelsToTry(override?: string, skip: ReadonlySet<string> = gone): string[] {
+  const list = [...new Set([override?.trim(), ...GEMINI_TEXT_MODELS].filter((m): m is string => !!m))];
+  const usable = list.filter((m) => !skip.has(m));
+  return usable.length ? usable : list; // if all were skipped, try them again rather than give up
+}
+
+/** True for the answer Google gives when a model doesn't exist (any more) for this key. */
+export const isModelGone = (status: number, text: string) =>
+  status === 404 || (status === 400 && /model.*(not found|not supported|no longer available)/i.test(text));
+
+/** Gemini 3 models want the default temperature (Google: lower values can make them loop). */
+const isGemini3 = (model: string) => /^gemini-3/.test(model);
 
 /** Chat messages -> Gemini's request: the system text separate, "assistant" turns as "model" turns. */
-export function toGeminiRequest(messages: readonly Msg[], opts: { maxTokens?: number; temperature?: number } = {}) {
+export function toGeminiRequest(
+  messages: readonly Msg[],
+  opts: { maxTokens?: number; temperature?: number; model?: string; json?: boolean } = {},
+) {
   const system = messages
     .filter((m) => m.role === "system")
     .map((m) => m.content)
@@ -30,7 +55,11 @@ export function toGeminiRequest(messages: readonly Msg[], opts: { maxTokens?: nu
   return {
     ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
     contents,
-    generationConfig: { temperature: opts.temperature ?? 0.6, maxOutputTokens: opts.maxTokens ?? 1000 },
+    generationConfig: {
+      ...(opts.model && isGemini3(opts.model) ? {} : { temperature: opts.temperature ?? 0.6 }),
+      maxOutputTokens: opts.maxTokens ?? 1000,
+      ...(opts.json ? { responseMimeType: "application/json" } : {}),
+    },
   };
 }
 
@@ -44,15 +73,34 @@ export function geminiText(data: unknown): string {
     .join("");
 }
 
-function post(path: string, body: object, signal: AbortSignal) {
+/**
+ * Sends the request to the first model that exists for this key: a 404 (model gone) moves on to the next one,
+ * any other answer is returned as it is. `body` is built per model, because the settings differ a little.
+ */
+export async function gemini(
+  path: string,
+  body: (model: string) => object,
+  signal: AbortSignal,
+  override = process.env.GEMINI_CHAT_MODEL,
+): Promise<Response> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not set");
-  return fetch(`${API}/${encodeURIComponent(model())}:${path}`, {
-    method: "POST",
-    headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
+  let last: Error | null = null;
+  for (const model of modelsToTry(override)) {
+    const res = await fetch(`${API}/${encodeURIComponent(model)}:${path}`, {
+      method: "POST",
+      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+      body: JSON.stringify(body(model)),
+      signal,
+    });
+    if (res.ok) return res;
+    const text = await res.text().catch(() => "");
+    if (!isModelGone(res.status, text)) return new Response(text, { status: res.status });
+    console.error(`[gemini] ${model} is not available to this key, trying the next model`);
+    gone.add(model);
+    last = new Error(`Gemini ${res.status}: ${text.slice(0, 300)}`);
+  }
+  throw last ?? new Error("No Gemini model to try");
 }
 
 async function failure(res: Response): Promise<Error> {
@@ -62,7 +110,7 @@ async function failure(res: Response): Promise<Error> {
 
 /** One reply, not streamed. */
 export async function geminiChat(messages: readonly Msg[], opts: { maxTokens?: number; timeoutMs?: number } = {}): Promise<string> {
-  const res = await post("generateContent", toGeminiRequest(messages, opts), AbortSignal.timeout(opts.timeoutMs ?? 15_000));
+  const res = await gemini("generateContent", (model) => toGeminiRequest(messages, { ...opts, model }), AbortSignal.timeout(opts.timeoutMs ?? 15_000));
   if (!res.ok) throw await failure(res);
   const text = geminiText(await res.json());
   if (!text.trim()) throw new Error("Empty response from Gemini");
@@ -85,7 +133,7 @@ export async function geminiStream(messages: readonly Msg[], opts: { maxTokens?:
   deadline(FIRST_TEXT_MS);
   let res: Response;
   try {
-    res = await post("streamGenerateContent?alt=sse", toGeminiRequest(messages, opts), abort.signal);
+    res = await gemini("streamGenerateContent?alt=sse", (model) => toGeminiRequest(messages, { ...opts, model }), abort.signal);
     if (!res.ok || !res.body) throw await failure(res);
   } catch (err) {
     finish();
