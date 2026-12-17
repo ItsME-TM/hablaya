@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { STORIES } from "@/data/stories";
 import { SECTIONS } from "@/data/lessons";
 
 export default async function StoriesPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const { data } = await supabase.from("lesson_progress").select("lesson_slug, crowns").like("lesson_slug", "story:%");
   const done = new Map((data ?? []).map((r) => [(r.lesson_slug as string).slice(6), r.crowns as number]));
 

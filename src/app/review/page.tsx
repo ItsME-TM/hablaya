@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { ALL_ITEMS } from "@/data/lessons";
 import { getDrillProfile } from "@/lib/lessonSource";
 import { buildReviewExercises } from "@/lib/exercises";
@@ -10,7 +10,7 @@ import { Lola } from "@/components/Lola";
 export const dynamic = "force-dynamic";
 
 export default async function ReviewPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const [{ data }, profile] = await Promise.all([
     supabase
       .from("user_words")

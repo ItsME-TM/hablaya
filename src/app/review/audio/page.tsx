@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { AudioReview } from "@/components/AudioReview";
 import { Lola } from "@/components/Lola";
 
@@ -10,7 +10,7 @@ const AUDIO_REVIEW_PHRASES = 10;
 
 /** Hands-free review: due phrases first, topped up with recently seen ones. */
 export default async function AudioReviewPage() {
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const [{ data: due }, { data: recent }] = await Promise.all([
     supabase
       .from("user_words")

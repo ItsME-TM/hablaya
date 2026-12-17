@@ -335,6 +335,22 @@ export default function CallPage() {
     startedAt.current = 0;
     const t0 = performance.now();
 
+    // The call token, the microphone and the audio worklet don't depend on each other, so all three start at
+    // once instead of one after another (the token request alone is a server round trip plus Google's).
+    const sessionReq = fetch("/api/call/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scenarioId: id }),
+    }).then(async (res) => {
+      const session = await res.json().catch(() => ({}));
+      if (!res.ok || typeof session.url !== "string") throw new Error(session.error || "The call couldn't start.");
+      return session as { url: string; model: string; level?: TalkLevel | null };
+    });
+    sessionReq.catch(() => {}); // handled below; stops an "unhandled rejection" if the mic is refused first
+    const moduleUrl = URL.createObjectURL(new Blob([MIC_WORKLET], { type: "application/javascript" }));
+    const workletReady = ctx.audioWorklet.addModule(moduleUrl).finally(() => URL.revokeObjectURL(moduleUrl));
+    workletReady.catch(() => {});
+
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -348,20 +364,11 @@ export default function CallPage() {
     }
 
     try {
-      const res = await fetch("/api/call/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scenarioId: id }),
-      });
-      const session = await res.json().catch(() => ({}));
-      if (!res.ok || typeof session.url !== "string") throw new Error(session.error || "The call couldn't start.");
+      const [session] = await Promise.all([sessionReq, workletReady]);
       setLevel(session.level ?? null);
       levelRef.current = session.level ?? null;
 
       // Microphone -> 16 kHz PCM pieces.
-      const moduleUrl = URL.createObjectURL(new Blob([MIC_WORKLET], { type: "application/javascript" }));
-      await ctx.audioWorklet.addModule(moduleUrl);
-      URL.revokeObjectURL(moduleUrl);
       const mic = new AudioWorkletNode(ctx, "mic-tap");
       const silent = ctx.createGain();
       silent.gain.value = 0;

@@ -36,7 +36,7 @@ Create a file called **`.env.local`** in the project folder (you can start from 
 | `OPENROUTER_MODEL` | optional | Model to use. Default: `openrouter/free` |
 | `GROQ_API_KEY` | optional | https://console.groq.com/keys (voice in the home-screen app) |
 | `GEMINI_API_KEY` | optional | https://aistudio.google.com/apikey (Talk → Live call, test; free tier) |
-| `GEMINI_LIVE_MODEL` | optional | Live call model. Default: `gemini-2.5-flash-native-audio-preview-12-2025` |
+| `GEMINI_LIVE_MODEL` | optional | Live call model. Default: `gemini-3.1-flash-live-preview` |
 | `GEMINI_LIVE_VOICE` | optional | Lola's voice on live calls. Default: `Aoede` |
 | `GEMINI_CHAT_MODEL` | optional | Talk's typed chat with Lola, asked before OpenRouter when `GEMINI_API_KEY` is set. Default: `gemini-3.1-flash-lite`, then `gemini-3.5-flash`, then `gemini-2.5-flash-lite` (a model Google no longer offers to the key is skipped) |
 | `GEMINI_HELP_MODEL` | optional | Live call translations and reply hints. Default: same model list as Talk, starting with `gemini-3.1-flash-lite` (falls back to Groq `llama-3.1-8b-instant` with `GROQ_API_KEY`; `GROQ_HELP_MODEL` overrides) |

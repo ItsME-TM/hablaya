@@ -26,11 +26,13 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  const { data } = await supabase.auth.getUser();
+  // getClaims() refreshes an expired session like getUser() did, but checks the token locally when the
+  // project uses asymmetric signing keys (no request to Supabase Auth on every page and API call).
+  const { data } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p));
 
-  if (!data.user && !isPublic) {
+  if (!data?.claims?.sub && !isPublic) {
     if (path.startsWith("/api")) {
       return NextResponse.json({ error: "Not signed in" }, { status: 401 });
     }

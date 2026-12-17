@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getUser } from "@/lib/supabase/server";
+import { getClient } from "@/lib/supabase/server";
 import { UNITS } from "@/data/lessons";
 import { buildJumpExercises, jumpPlan, JUMP_LIVES } from "@/lib/jump";
 import { getDrillProfile } from "@/lib/lessonSource";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function JumpPage({ params }: { params: Promise<{ unit: string }> }) {
   const { unit } = await params;
   const to = Number(unit) - 1;
-  const { supabase } = await getUser();
+  const supabase = await getClient();
   const [{ data: progress }, profile] = await Promise.all([
     supabase.from("lesson_progress").select("lesson_slug").gt("crowns", 0),
     getDrillProfile(supabase),
