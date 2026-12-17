@@ -180,9 +180,14 @@ what it did (learners done, cards added, reminders sent, rows cleaned) and the e
 - **Setup:** which Vercel settings are present (never their values).
 - **Days:** the daily learning job's last 14 days, with learners and cards.
 - **GitHub log:** each call links to its GitHub Actions run.
+- **Run now:** a button on each job runs it straight away from the page, with the server's own secret (it never
+  reaches the browser). Each call shows its HTTP status, how long it took and the job's full answer, and is
+  logged like a scheduled run (marked "Run now"). The daily job takes an optional day.
+- **HTTP status and full answer:** every logged call shows its HTTP status (needs migration
+  `0013_job_runs_http_status.sql`) and, under Full answer, everything the job sent back.
 
-To open it, add `ADMIN_EMAILS` (your sign-in email) in Vercel and redeploy. Admins see an **Automation runs**
-link at the bottom of Settings; for anyone else the page doesn't exist. It needs `SUPABASE_SERVICE_ROLE_KEY`.
+To open it, add `ADMIN_EMAILS` (your sign-in email) in Vercel and redeploy. Admins see an **Admin** button at the top of
+Home and an **Automation runs** link at the bottom of Settings; for anyone else the page doesn't exist. It needs `SUPABASE_SERVICE_ROLE_KEY`.
 Run-log rows older than 90 days are removed by the daily job's cleanup. Times show in Sri Lanka time; set
 `ADMIN_TIME_ZONE` (for example `Europe/Madrid`) to change it.
 

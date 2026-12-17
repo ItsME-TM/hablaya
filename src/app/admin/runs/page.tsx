@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { JOBS, isAdminEmail, jobHealth, setupChecks, shownStatus, summaryLine, type JobRun } from "@/lib/jobRuns";
+import { JOBS, httpLabel, isAdminEmail, jobHealth, setupChecks, shownStatus, summaryLine, type JobRun } from "@/lib/jobRuns";
+import { RunNow } from "@/components/RunNow";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,8 @@ function when(iso: string | null | undefined): string {
     return iso;
   }
 }
+
+const TRIGGERS: Record<string, string> = { schedule: "scheduled", workflow_dispatch: "by hand on GitHub", admin: "Run now" };
 
 function seconds(ms: number | null): string {
   if (ms == null) return "";
@@ -58,7 +61,7 @@ export default async function RunsPage() {
     const [runsRes, daysRes] = await Promise.all([
       admin
         .from("job_runs")
-        .select("id, job, status, trigger, run_url, started_at, finished_at, duration_ms, summary, error")
+        .select("*")
         .order("started_at", { ascending: false })
         .limit(300),
       admin.from("adaptive_runs").select("day, finished_at, users, cards_added, error").order("day", { ascending: false }).limit(14),
@@ -76,7 +79,7 @@ export default async function RunsPage() {
         </Link>
       </header>
       <h1 className="mt-2 text-2xl font-bold">Automation runs</h1>
-      <p className="text-sm text-muted">Times in {ZONE}. Run a job by hand from GitHub → Actions.</p>
+      <p className="text-sm text-muted">Times in {ZONE}. Run now calls a job here and logs it like a scheduled run.</p>
 
       <section className="card mt-4 p-4">
         <h2 className="font-semibold">Setup</h2>
@@ -110,6 +113,7 @@ export default async function RunsPage() {
             <p className="mt-1 text-xs text-muted">
               Last call {when(health.last?.started_at)} · last success {when(health.lastOk?.finished_at)} · problems in 7 days: {health.failures7d}
             </p>
+            {admin && <RunNow job={job.id} name={job.name} withDay={job.id === "adaptive-daily"} />}
           </section>
         );
       })}
@@ -147,7 +151,8 @@ export default async function RunsPage() {
                 <p className="text-xs text-muted">
                   {when(r.started_at)}
                   {r.duration_ms != null && ` · ${seconds(r.duration_ms)}`}
-                  {r.trigger && ` · ${r.trigger === "workflow_dispatch" ? "by hand" : r.trigger}`}
+                  {r.http_status ? ` · HTTP ${httpLabel(r.http_status)}` : ""}
+                  {r.trigger && ` · ${TRIGGERS[r.trigger] ?? r.trigger}`}
                   {r.run_url && (
                     <>
                       {" · "}
@@ -159,6 +164,12 @@ export default async function RunsPage() {
                 </p>
                 {summaryLine(r.summary) && <p className="text-xs">{summaryLine(r.summary)}</p>}
                 {r.error && <p className="mt-0.5 break-words text-xs text-terra">{r.error}</p>}
+                {r.summary && (
+                  <details className="mt-1 text-xs">
+                    <summary className="cursor-pointer text-muted">Full answer</summary>
+                    <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-paper p-2">{JSON.stringify(r.summary, null, 2)}</pre>
+                  </details>
+                )}
               </li>
             );
           })}

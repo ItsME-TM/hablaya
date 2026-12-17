@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/supabase/server";
+import { isAdminEmail } from "@/lib/jobRuns";
 import { loadHome } from "@/lib/homeData";
 import { LESSONS, UNITS } from "@/data/lessons";
 import { shownBadges } from "@/lib/badges";
@@ -84,6 +85,11 @@ export default async function Home() {
             <Link href="/shop" aria-label={`${gems} gems. Open the shop`} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold leading-none sm:text-sm bg-lavender/15 text-lavender">
               <span aria-hidden>💎</span>
               {countLabel(gems)}
+            </Link>
+          )}
+          {isAdminEmail(user?.email) && (
+            <Link href="/admin/runs" className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-ink px-2.5 py-1 text-xs font-bold leading-none text-paper sm:text-sm">
+              Admin
             </Link>
           )}
           <Link href="/profile" aria-label="Your profile" className="rounded-full">

@@ -56,13 +56,14 @@ export async function POST(req: Request) {
     const failed = Number(body.failed) || 0;
     await finishRun(admin, logged, {
       ok: status < 400 && failed === 0,
+      httpStatus: status,
       summary: body,
       error: typeof body.error === "string" ? body.error : failed ? `${failed} learner(s) failed. First error: ${String(body.first_error ?? "unknown")}` : null,
     });
     return NextResponse.json(body, { status });
   } catch (err) {
     console.error("[adaptive] run failed:", err);
-    await finishRun(admin, logged, { ok: false, error: errorText(err) });
+    await finishRun(admin, logged, { ok: false, httpStatus: 500, error: errorText(err) });
     return NextResponse.json({ error: errorText(err) }, { status: 500 });
   }
 }

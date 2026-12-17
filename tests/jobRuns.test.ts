@@ -1,7 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { JOBS, isAdminEmail, jobHealth, runOrigin, setupChecks, shownStatus, summaryLine, type JobRun } from "../src/lib/jobRuns.ts";
+import {
+  JOBS,
+  httpLabel,
+  isAdminEmail,
+  isJobId,
+  jobHealth,
+  jobSecret,
+  manualRunBody,
+  runOrigin,
+  setupChecks,
+  shownStatus,
+  summaryLine,
+  type JobRun,
+} from "../src/lib/jobRuns.ts";
 
 const now = new Date("2026-12-17T12:00:00Z");
 const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
@@ -97,4 +110,42 @@ test("the run log table matches the migration", () => {
   }
   for (const s of ["running", "ok", "error", "rejected"]) assert.match(sql, new RegExp(`'${s}'`));
   assert.match(sql, /alter table public\.job_runs enable row level security/);
+});
+
+test("Run now passes on only a valid day and cursor, and only for the daily job", () => {
+  const cursor = "3f2b8c1e-0d4a-4b7e-9c11-2a6f5e8d7b90";
+  assert.deepEqual(manualRunBody("adaptive-daily", { day: "2026-12-16", cursor, extra: "x" }), { day: "2026-12-16", cursor });
+  assert.deepEqual(manualRunBody("adaptive-daily", { day: "16/12/2026", cursor: "1; drop table" }), {});
+  assert.deepEqual(manualRunBody("adaptive-daily", { day: "2026-13-45" }), {});
+  assert.deepEqual(manualRunBody("adaptive-daily", null), {});
+  assert.deepEqual(manualRunBody("reminders", { day: "2026-12-16" }), {});
+});
+
+test("Run now uses the same secret each job's route checks", () => {
+  assert.equal(jobSecret("adaptive-daily", { ADAPTIVE_CRON_SECRET: "a", REMINDER_CRON_SECRET: "r" }), "a");
+  assert.equal(jobSecret("adaptive-daily", { REMINDER_CRON_SECRET: "r" }), "r");
+  assert.equal(jobSecret("reminders", { ADAPTIVE_CRON_SECRET: "a" }), null);
+  assert.equal(jobSecret("reminders", { REMINDER_CRON_SECRET: " " }), null);
+  assert.equal(isJobId("reminders"), true);
+  assert.equal(isJobId("drop-everything"), false);
+});
+
+test("HTTP status labels", () => {
+  assert.equal(httpLabel(200), "200 OK");
+  assert.equal(httpLabel(401), "401 Not allowed");
+  assert.equal(httpLabel(418), "418");
+  assert.equal(httpLabel(null), "");
+});
+
+test("Run now checks the admin before anything else, and the trigger it sends is kept", () => {
+  const src = readFileSync(new URL("../src/app/api/admin/run/route.ts", import.meta.url), "utf8");
+  assert.ok(src.indexOf("isAdminEmail(user?.email)") < src.indexOf("readJson(req)"));
+  assert.match(src, /status: 404/);
+  assert.equal(runOrigin(new Headers({ "x-run-trigger": "admin" })).trigger, "admin");
+});
+
+test("migration 0013 adds the HTTP status column, safe to rerun", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/0013_job_runs_http_status.sql", import.meta.url), "utf8");
+  assert.match(sql, /add column if not exists http_status/);
+  assert.match(sql, /if not exists \(select 1 from pg_constraint/);
 });

@@ -28,6 +28,7 @@ export type JobRun = {
   started_at: string;
   finished_at: string | null;
   duration_ms: number | null;
+  http_status?: number | null;
   summary: Record<string, unknown> | null;
   error: string | null;
 };
@@ -80,24 +81,32 @@ export async function startRun(admin: SupabaseClient, job: JobId, origin: Return
 export async function finishRun(
   admin: SupabaseClient,
   run: { id: string; at: number } | null,
-  result: { ok: boolean; summary?: unknown; error?: string | null },
+  result: { ok: boolean; httpStatus?: number; summary?: unknown; error?: string | null },
 ) {
   if (!run) return;
   const now = Date.now();
+  const row: Record<string, unknown> = {
+    status: result.ok ? "ok" : "error",
+    finished_at: new Date(now).toISOString(),
+    duration_ms: now - run.at,
+    summary: result.summary && typeof result.summary === "object" ? result.summary : null,
+    error: result.ok ? null : (result.error ?? "Failed").slice(0, 2000),
+  };
+  if (validStatus(result.httpStatus)) row.http_status = result.httpStatus;
   try {
-    await admin
-      .from("job_runs")
-      .update({
-      status: result.ok ? "ok" : "error",
-      finished_at: new Date(now).toISOString(),
-      duration_ms: now - run.at,
-      summary: result.summary && typeof result.summary === "object" ? result.summary : null,
-      error: result.ok ? null : (result.error ?? "Failed").slice(0, 2000),
-    })
-      .eq("id", run.id);
+    const { error } = await admin.from("job_runs").update(row).eq("id", run.id);
+    // Before migration 0013 there's no http_status column: save the rest.
+    if (error && "http_status" in row && /http_status/.test(error.message)) {
+      delete row.http_status;
+      await admin.from("job_runs").update(row).eq("id", run.id);
+    }
   } catch {
     // The log is best effort; the job's own answer still goes back.
   }
+}
+
+function validStatus(n: unknown): n is number {
+  return Number.isInteger(n) && (n as number) >= 100 && (n as number) <= 599;
 }
 
 /** Logs a call with a wrong or missing secret, at most once per job every 10 minutes. */
@@ -107,15 +116,21 @@ export async function logRejected(admin: SupabaseClient, job: JobId, origin: Ret
     const { data, error } = await admin.from("job_runs").select("id").eq("job", job).eq("status", "rejected").gte("started_at", since).limit(1);
     if (error || data?.length) return;
     const at = new Date().toISOString();
-    await admin.from("job_runs").insert({
+    const row: Record<string, unknown> = {
       job,
       status: "rejected",
       ...origin,
       started_at: at,
       finished_at: at,
       duration_ms: 0,
+      http_status: 401,
       error: "Wrong or missing secret: the GitHub secret doesn't match the one in Vercel.",
-    });
+    };
+    const { error: insertError } = await admin.from("job_runs").insert(row);
+    if (insertError && /http_status/.test(insertError.message)) {
+      delete row.http_status;
+      await admin.from("job_runs").insert(row);
+    }
   } catch {
     // best effort
   }
@@ -166,6 +181,21 @@ export function jobHealth(job: JobInfo, runs: readonly JobRun[], now: Date): Job
   return { state: "ok", last, lastOk, failures7d, message: "Working." };
 }
 
+/** A short word for an HTTP status, for the panel. */
+export function httpLabel(status: number | null | undefined): string {
+  if (!status) return "";
+  const words: Record<number, string> = {
+    200: "OK",
+    401: "Not allowed",
+    404: "Not found",
+    500: "Server error",
+    502: "Bad gateway",
+    503: "Not set up",
+    504: "Timed out",
+  };
+  return `${status}${words[status] ? ` ${words[status]}` : ""}`;
+}
+
 /** The first few counts of a run's summary as short "key: value" text. */
 export function summaryLine(summary: Record<string, unknown> | null, max = 6): string {
   if (!summary) return "";
@@ -199,4 +229,27 @@ export function setupChecks(env: Record<string, string | undefined>): SetupCheck
       hint: "Only for practice reminders: see the README's Practice reminders section.",
     },
   ];
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The body a manual "Run now" may pass on: for the daily job only a valid day and cursor, nothing else. */
+export function manualRunBody(job: JobId, input: unknown): Record<string, string> {
+  if (job !== "adaptive-daily" || !input || typeof input !== "object") return {};
+  const { day, cursor } = input as Record<string, unknown>;
+  const body: Record<string, string> = {};
+  if (typeof day === "string" && DAY.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`))) body.day = day;
+  if (typeof cursor === "string" && UUID.test(cursor)) body.cursor = cursor;
+  return body;
+}
+
+/** The secret a job's route checks, as the server has it. */
+export function jobSecret(job: JobId, env: Record<string, string | undefined>): string | null {
+  const s = job === "adaptive-daily" ? env.ADAPTIVE_CRON_SECRET || env.REMINDER_CRON_SECRET : env.REMINDER_CRON_SECRET;
+  return s?.trim() ? s : null;
+}
+
+export function isJobId(v: unknown): v is JobId {
+  return JOBS.some((j) => j.id === v);
 }

@@ -31,11 +31,11 @@ export async function POST(req: Request) {
   try {
     const res = await send();
     const body = (await res.clone().json().catch(() => ({}))) as Record<string, unknown>;
-    if (admin) await finishRun(admin, logged, { ok: res.ok, summary: body, error: typeof body.error === "string" ? body.error : null });
+    if (admin) await finishRun(admin, logged, { ok: res.ok, httpStatus: res.status, summary: body, error: typeof body.error === "string" ? body.error : null });
     return res;
   } catch (err) {
     console.error("[reminders] run failed:", err);
-    if (admin) await finishRun(admin, logged, { ok: false, error: errorText(err) });
+    if (admin) await finishRun(admin, logged, { ok: false, httpStatus: 500, error: errorText(err) });
     return NextResponse.json({ error: errorText(err) }, { status: 500 });
   }
 }
