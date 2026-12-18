@@ -4,7 +4,8 @@ import { NextResponse, type NextRequest } from "next/server";
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
 // /api/reminders/send is called by the hourly GitHub Action with no session; it checks its own secret.
-const PUBLIC_PATHS = ["/login", "/auth", "/manifest.webmanifest", "/sw.js", "/icons", "/api/reminders/send", "/api/adaptive/daily"];
+// /api/news/run is called by Supabase's timers (migration 0014) with no session; it checks its own token.
+const PUBLIC_PATHS = ["/login", "/auth", "/manifest.webmanifest", "/sw.js", "/icons", "/api/reminders/send", "/api/adaptive/daily", "/api/news/run"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });

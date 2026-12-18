@@ -126,6 +126,10 @@ test("Run now uses the same secret each job's route checks", () => {
   assert.equal(jobSecret("adaptive-daily", { REMINDER_CRON_SECRET: "r" }), "r");
   assert.equal(jobSecret("reminders", { ADAPTIVE_CRON_SECRET: "a" }), null);
   assert.equal(jobSecret("reminders", { REMINDER_CRON_SECRET: " " }), null);
+  assert.equal(jobSecret("news", { ADAPTIVE_CRON_SECRET: "a", REMINDER_CRON_SECRET: "r" }), "a");
+  assert.equal(jobSecret("news", { REMINDER_CRON_SECRET: "r" }), "r");
+  assert.equal(isJobId("news"), true);
+  assert.deepEqual(manualRunBody("news", { day: "2026-12-16" }), {});
   assert.equal(isJobId("reminders"), true);
   assert.equal(isJobId("drop-everything"), false);
 });
