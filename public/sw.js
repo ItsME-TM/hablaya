@@ -124,7 +124,7 @@ async function precachePages(urls) {
   }
 }
 
-/* ---------- Practice reminders (api/reminders/send) ---------- */
+/* ---------- Practice reminders (api/reminders/send) and Spanish news (api/news/run) ---------- */
 
 self.addEventListener("push", (event) => {
   let data = {};
@@ -138,7 +138,7 @@ self.addEventListener("push", (event) => {
       body: data.body || "Time for a quick lesson!",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      tag: "practice-reminder", // a new reminder replaces an unread one
+      tag: data.tag || "practice-reminder", // a new reminder replaces an unread one; news has its own tag
       data: { url: data.url || "/" },
     }),
   );

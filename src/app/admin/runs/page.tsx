@@ -42,7 +42,7 @@ function Badge({ label }: { label: string }) {
 }
 
 /**
- * Admin run log: how each automated job went (daily learning job, practice reminders), so a broken step is
+ * Admin run log: how each automated job went (daily learning job, practice reminders, Spanish news), so a broken step is
  * easy to find. Only for the emails in ADMIN_EMAILS; everyone else gets "not found". Reads job_runs and
  * adaptive_runs with the service role key, because learners can't read those tables.
  */
@@ -57,15 +57,18 @@ export default async function RunsPage() {
   let runs: JobRun[] = [];
   let days: { day: string; finished_at: string | null; users: number; cards_added: number; error: string | null }[] = [];
   let tableError: string | null = null;
+  let newsReady = false;
   if (admin) {
-    const [runsRes, daysRes] = await Promise.all([
+    const [runsRes, daysRes, newsRes] = await Promise.all([
       admin
         .from("job_runs")
         .select("*")
         .order("started_at", { ascending: false })
         .limit(300),
       admin.from("adaptive_runs").select("day, finished_at, users, cards_added, error").order("day", { ascending: false }).limit(14),
+      admin.from("news_settings").select("id").limit(1),
     ]);
+    newsReady = !newsRes.error && !!newsRes.data?.length;
     if (runsRes.error) tableError = runsRes.error.message;
     runs = (runsRes.data ?? []) as JobRun[];
     days = (daysRes.data ?? []) as typeof days;
@@ -94,6 +97,10 @@ export default async function RunsPage() {
             {admin && !tableError ? "✅" : "❌"} Run log table
             {(!admin || tableError) && <span className="block text-xs text-muted">Run migration 0012_adaptive_daily.sql in the Supabase SQL Editor.</span>}
           </li>
+          <li>
+            {newsReady ? "✅" : "❌"} Spanish news tables and timers
+            {!newsReady && <span className="block text-xs text-muted">Run migration 0014_news_digest.sql in the Supabase SQL Editor.</span>}
+          </li>
         </ul>
         <p className="mt-2 text-xs text-muted">The GitHub secrets (APP_URL and the job secret) can&apos;t be checked from here: a job with no calls at all usually means they&apos;re missing.</p>
       </section>
@@ -107,12 +114,20 @@ export default async function RunsPage() {
               <Badge label={health.state} />
             </div>
             <p className="text-xs text-muted">
-              {job.schedule} · .github/workflows/{job.workflow}
+              {job.schedule} · {job.where}
             </p>
             <p className="mt-2 text-sm">{health.message}</p>
             <p className="mt-1 text-xs text-muted">
               Last call {when(health.last?.started_at)} · last success {when(health.lastOk?.finished_at)} · problems in 7 days: {health.failures7d}
             </p>
+            {job.id === "news" && (
+              <p className="mt-1 text-xs">
+                <Link href="/news" className="underline">
+                  Open the news page
+                </Link>{" "}
+                · Run now makes a fresh set and sends it; the 7 AM and 9 PM ones still come.
+              </p>
+            )}
             {admin && <RunNow job={job.id} name={job.name} withDay={job.id === "adaptive-daily"} />}
           </section>
         );

@@ -109,7 +109,7 @@ async function failure(res: Response): Promise<Error> {
 }
 
 /** One reply, not streamed. */
-export async function geminiChat(messages: readonly Msg[], opts: { maxTokens?: number; timeoutMs?: number } = {}): Promise<string> {
+export async function geminiChat(messages: readonly Msg[], opts: { maxTokens?: number; timeoutMs?: number; json?: boolean } = {}): Promise<string> {
   const res = await gemini("generateContent", (model) => toGeminiRequest(messages, { ...opts, model }), AbortSignal.timeout(opts.timeoutMs ?? 15_000));
   if (!res.ok) throw await failure(res);
   const text = geminiText(await res.json());

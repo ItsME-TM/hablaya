@@ -8,13 +8,21 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * Logging never breaks the job: if job_runs is missing (migration 0012 not run) it just does nothing.
  */
 
-export type JobId = "adaptive-daily" | "reminders";
+export type JobId = "adaptive-daily" | "reminders" | "news";
 
-export type JobInfo = { id: JobId; name: string; schedule: string; everyHours: number; workflow: string };
+/** `where` says what calls the job: a GitHub workflow file, or a Supabase timer. */
+export type JobInfo = { id: JobId; name: string; schedule: string; everyHours: number; where: string };
 
 export const JOBS: readonly JobInfo[] = [
-  { id: "adaptive-daily", name: "Daily learning job", schedule: "Every day at 00:20 UTC", everyHours: 24, workflow: "adaptive-daily.yml" },
-  { id: "reminders", name: "Practice reminders", schedule: "Every hour at :07", everyHours: 1, workflow: "reminders.yml" },
+  { id: "adaptive-daily", name: "Daily learning job", schedule: "Every day at 00:20 UTC", everyHours: 24, where: ".github/workflows/adaptive-daily.yml" },
+  { id: "reminders", name: "Practice reminders", schedule: "Every hour at :07", everyHours: 1, where: ".github/workflows/reminders.yml" },
+  {
+    id: "news",
+    name: "Spanish news",
+    schedule: "Every day at 7:00 AM and 9:00 PM Colombo",
+    everyHours: 14,
+    where: "Supabase timers (migration 0014_news_digest.sql)",
+  },
 ];
 
 export type RunStatus = "running" | "ok" | "error" | "rejected";
@@ -231,9 +239,9 @@ export function setupChecks(env: Record<string, string | undefined>): SetupCheck
     },
     { label: "AI key for Review cards", ok: has("GEMINI_API_KEY") || has("OPENROUTER_API_KEY"), hint: "GEMINI_API_KEY (or OPENROUTER_API_KEY) in Vercel." },
     {
-      label: "Reminder keys",
+      label: "Phone notification keys",
       ok: has("NEXT_PUBLIC_VAPID_PUBLIC_KEY") && has("VAPID_PRIVATE_KEY") && has("VAPID_SUBJECT") && has("REMINDER_CRON_SECRET"),
-      hint: "Only for practice reminders: see the README's Practice reminders section.",
+      hint: "For practice reminders and the Spanish news: see the README's Practice reminders section.",
     },
   ];
 }
@@ -253,7 +261,7 @@ export function manualRunBody(job: JobId, input: unknown): Record<string, string
 
 /** The secret a job's route checks, as the server has it. */
 export function jobSecret(job: JobId, env: Record<string, string | undefined>): string | null {
-  const s = job === "adaptive-daily" ? env.ADAPTIVE_CRON_SECRET || env.REMINDER_CRON_SECRET : env.REMINDER_CRON_SECRET;
+  const s = job === "reminders" ? env.REMINDER_CRON_SECRET : env.ADAPTIVE_CRON_SECRET || env.REMINDER_CRON_SECRET;
   return s?.trim() ? s : null;
 }
 

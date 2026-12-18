@@ -4,12 +4,14 @@ import { isAdminEmail, isJobId, jobSecret, manualRunBody, type JobId } from "@/l
 import { readJson } from "@/lib/validate";
 import { POST as runDaily } from "@/app/api/adaptive/daily/route";
 import { POST as runReminders } from "@/app/api/reminders/send/route";
+import { POST as runNews } from "@/app/api/news/run/route";
 
 export const maxDuration = 60;
 
 const ROUTES: Record<JobId, { path: string; run: (req: Request) => Promise<Response> }> = {
   "adaptive-daily": { path: "/api/adaptive/daily", run: runDaily },
   reminders: { path: "/api/reminders/send", run: runReminders },
+  news: { path: "/api/news/run", run: runNews },
 };
 
 /**

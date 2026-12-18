@@ -168,9 +168,33 @@ Setup:
 
 Until migration 0012 is run, Talk and calls work exactly as before and just don't save mistakes or calls.
 
+## Spanish news (optional)
+
+Every day at **7:00 AM and 9:00 PM Sri Lanka time**, the app reads free news feeds (BBC Mundo, DW Español,
+El País, BBC News, BBC Science and Tech, NPR, The Guardian), has the AI pick 3 interesting, different stories and
+retell each one in simple Spanish, saves them in `news_items` and sends the 3 headlines as a phone notification.
+Tapping it opens `/news`, which shows each story with its short summary and a link to the original. News older
+than 30 days is deleted. Stories sent in the last 3 days aren't picked again.
+
+- **Who gets it:** the devices of the `ADMIN_EMAILS` accounts that turned on notifications in Settings (on
+  iPhone, in the home-screen app). Learners can read `/news` but get no news notification.
+- **AI:** Gemini's free model first (`GEMINI_API_KEY`), OpenRouter's free models as the backup. If neither gives
+  3 usable stories, nothing is sent and the run shows the error.
+- **Timer:** Supabase's own timers (pg_cron), not GitHub, because GitHub's scheduled runs can come hours late.
+  They call `/api/news/run` with a random token that only the database and the server can read, so there's no
+  secret to copy.
+
+Setup: run `supabase/migrations/0014_news_digest.sql` in the Supabase SQL Editor. It uses the keys already needed
+for reminders (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `SUPABASE_SERVICE_ROLE_KEY`).
+Optional: `NEWS_FEEDS` (comma separated `Name|https://feed-url` pairs) replaces the feed list, and
+`NEWS_TIME_ZONE` (default `Asia/Colombo`) sets which day and edition a run belongs to. If the site's address
+changes, run `update public.news_settings set app_url = 'https://new-address' where id = 1;`.
+
+**Run now** on `/admin/runs` makes and sends a fresh set straight away; the 7 AM and 9 PM ones still come.
+
 ## Automation runs (admin)
 
-`/admin/runs` shows how each automated job went: the daily learning job and the practice reminders. Every call
+`/admin/runs` shows how each automated job went: the daily learning job, the practice reminders and the Spanish news. Every call
 of a job's route is logged in `job_runs` (made by migration 0012): when it ran, ok or failed, how long it took,
 what it did (learners done, cards added, reminders sent, rows cleaned) and the error message. It also shows:
 
