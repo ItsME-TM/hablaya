@@ -72,17 +72,18 @@ export default async function NewsPage() {
       {error && <p className="mt-4 text-sm text-terra">The news isn&apos;t set up yet.</p>}
       {!error && batches.length === 0 && <p className="mt-4 text-sm text-muted">No news yet. The first one comes at 7 AM or 9 PM.</p>}
 
-      {batches.map((b) => (
+      {batches.map((b, bi) => (
         <section key={b.id} className="card mt-4 p-4">
           <h2 className="font-semibold capitalize">
             {b.edition === "morning" ? "Mañana" : "Noche"} · {dayLabel(b.day)}
           </h2>
           <p className="text-xs text-muted">{timeLabel(b.at)}</p>
           <ol className="mt-3 space-y-4">
-            {b.items.map((item) => {
+            {b.items.map((item, i) => {
               const link = safeUrl(item.url);
               return (
-                <li key={item.position}>
+                // The newest edition's stories rise in one after another; older editions just show.
+                <li key={item.position} className={bi === 0 ? "anim-text-reveal" : ""} style={bi === 0 ? { animationDelay: `${0.12 + i * 0.12}s` } : undefined}>
                   <p className="font-semibold">
                     {item.position}. {item.title_es}
                   </p>

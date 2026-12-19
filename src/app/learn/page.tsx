@@ -97,13 +97,13 @@ export default async function LearnPage() {
       </section>
 
       {!anyDone && (
-        <Link href="/learn/placement" className="card mt-4 flex items-center gap-3 p-4">
+        <Link href="/learn/placement" className="more-link card mt-4 flex items-center gap-3 p-4">
           <span className="text-3xl">🎯</span>
           <div className="flex-1">
             <p className="font-semibold">Already know some Spanish?</p>
             <p className="text-sm text-muted">Take a 5-minute placement test and skip ahead.</p>
           </div>
-          <span className="text-muted">›</span>
+          <span className="more-arrow text-muted">›</span>
         </Link>
       )}
 
@@ -173,13 +173,13 @@ export default async function LearnPage() {
         <AiLessonForm />
       </section>
 
-      <Link href="/stories" className="card mt-4 flex items-center gap-3 p-4">
+      <Link href="/stories" className="more-link card mt-4 flex items-center gap-3 p-4">
         <span className="text-3xl">📖</span>
         <div className="flex-1">
           <p className="font-semibold">Stories</p>
           <p className="text-sm text-muted">Short scenes to read and listen to, with quick questions.</p>
         </div>
-        <span className="text-muted">›</span>
+        <span className="more-arrow text-muted">›</span>
       </Link>
     </div>
   );

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Lola } from "@/components/Lola";
+import { SwapText } from "@/components/Motion";
 
 const IDEAS = ["At the airport", "Shopping for clothes", "Talking about family", "At the doctor"];
 
@@ -82,8 +83,8 @@ export function AiLessonForm() {
         <div className="mt-3 flex items-center gap-3" aria-live="polite">
           <Lola mood="thinking" size={36} className="shrink-0" />
           <div className="flex-1">
-            <p key={step} className="anim-card-in text-sm text-muted">
-              {step}
+            <p className="text-sm text-muted">
+              <SwapText text={step} className="shimmer-text" />
             </p>
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line">
               <div className="h-full rounded-full bg-saffron transition-[width] duration-200" style={{ width: `${pct}%` }} />
@@ -99,7 +100,11 @@ export function AiLessonForm() {
           ))}
         </div>
       )}
-      {error && <p className="mt-2 text-sm text-terra">{error}</p>}
+      {error && (
+        <p key={error} className="anim-error-shake mt-2 text-sm text-terra">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

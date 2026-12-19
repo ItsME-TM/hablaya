@@ -8,6 +8,7 @@ import { haptic, hapticsEnabled, hapticsSupported, setHapticsEnabled } from "@/l
 import { Lola } from "@/components/Lola";
 import { THEME_CHOICES, getTheme, setTheme, type ThemeChoice } from "@/lib/theme";
 import { ReminderSettings } from "@/components/ReminderSettings";
+import { Toast } from "@/components/Motion";
 
 type Settings = { daily_goal_xp: number; spanish_variety: string; voice_rate: number; sass: string; display_name: string };
 
@@ -33,6 +34,8 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   const router = useRouter();
   const [s, setS] = useState(initial);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  /** Goes up with every finished save, so each one opens its own toast (the save line sits far down the page). */
+  const [saveCount, setSaveCount] = useState(0);
   const voices = useSpanishVoices(s.spanish_variety);
   /** Chosen voice (voiceURI, "" = automatic). Saved on this device only: each device has its own voices. */
   const [voice, setVoice] = useState("");
@@ -68,9 +71,14 @@ export function SettingsForm({ initial }: { initial: Settings }) {
     savePrefs({ lang: next.spanish_variety, rate: next.voice_rate });
     const supabase = await supabaseClient();
     const { data } = await supabase.auth.getUser();
-    if (!data.user) return setStatus("error");
+    if (!data.user) {
+      setStatus("error");
+      setSaveCount((n) => n + 1);
+      return;
+    }
     const { error } = await supabase.from("profiles").update(patch).eq("id", data.user.id);
     setStatus(error ? "error" : "saved");
+    setSaveCount((n) => n + 1);
     if (!error) router.refresh(); // cached Home shows the new goal straight away
   }
 
@@ -213,9 +221,12 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         </div>
       </Group>
 
-      <p className="h-5 text-center text-sm text-muted">
-        {status === "saving" ? "Saving…" : status === "saved" ? "Saved ✓" : status === "error" ? "Couldn't save. Try again." : ""}
-      </p>
+      <p className="h-5 text-center text-sm text-muted">{status === "saving" && <span className="shimmer-text">Saving…</span>}</p>
+      <Toast
+        id={saveCount}
+        text={status === "error" ? "Couldn't save. Try again." : status === "saved" ? "Saved" : ""}
+        tone={status === "error" ? "error" : "ok"}
+      />
 
       <button onClick={signOut} className="btn-3d rounded-2xl border border-line bg-card py-3 font-semibold text-terra">
         Sign out
