@@ -187,13 +187,13 @@ export default async function ProfilePage() {
         </ul>
       </section>
 
-      <Link href="/friends" className="card mt-6 flex items-center gap-3 p-4">
+      <Link href="/friends" className="more-link card mt-6 flex items-center gap-3 p-4">
         <span className="text-3xl">👯</span>
         <div className="flex-1">
           <p className="font-semibold">Friends</p>
           <p className="text-sm text-muted">Streaks, weekly XP and friend quests</p>
         </div>
-        <span className="text-muted">›</span>
+        <span className="more-arrow text-muted">›</span>
       </Link>
     </div>
   );

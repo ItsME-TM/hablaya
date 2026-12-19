@@ -104,9 +104,11 @@ export default async function Home() {
       {myLeague && <LeagueResult week={myLeague.week_start} tier={myLeague.tier} moved={myLeague.my_moved} />}
 
       {boostLeft > 0 && (
-        <Link href="/learn" className="anim-pop mt-4 flex items-center justify-between rounded-2xl bg-saffron/25 px-4 py-2.5 text-sm font-semibold">
+        <Link href="/learn" className="more-link anim-pop mt-4 flex items-center justify-between rounded-2xl bg-saffron/25 px-4 py-2.5 text-sm font-semibold">
           <span>⚡ Double XP is on · {boostLeft} min left</span>
-          <span className="text-muted">Use it ›</span>
+          <span className="text-muted">
+            Use it <span className="more-arrow">›</span>
+          </span>
         </Link>
       )}
 
@@ -133,13 +135,13 @@ export default async function Home() {
         <Link
           href={nextLesson ? `/learn/${nextLesson.slug}` : (due ?? 0) > 0 ? "/review" : "/learn"}
           prefetch
-          className="btn-3d mt-4 flex items-center justify-between rounded-[1.25rem] bg-terra p-5 text-white md:mt-0"
+          className="more-link btn-3d mt-4 flex items-center justify-between rounded-[1.25rem] bg-terra p-5 text-white md:mt-0"
         >
           <div>
             <p className="text-lg font-bold">{nextLesson ? "Continue" : "Keep practising"}</p>
             <p className="text-sm opacity-90">{nextLesson ? `${nextLesson.emoji} ${nextLesson.title}` : "All starter lessons done. ¡Olé!"}</p>
           </div>
-          <span className="text-3xl">▶</span>
+          <span className="more-arrow text-3xl">▶</span>
         </Link>
       </div>
 
@@ -178,7 +180,7 @@ export default async function Home() {
       </section>
 
       {leagueRows && (
-        <Link href="/leagues" className="card mt-4 flex items-center gap-3 p-4">
+        <Link href="/leagues" className="more-link card mt-4 flex items-center gap-3 p-4">
           <span className="text-3xl">{myLeague ? leagueTier(myLeague.tier).emoji : "🏆"}</span>
           <div className="flex-1">
             <p className="font-semibold">{myLeague ? `${leagueTier(myLeague.tier).name} League` : "Weekly league"}</p>
@@ -188,7 +190,7 @@ export default async function Home() {
                 : "Earn XP to join this week's league"}
             </p>
           </div>
-          <span className="text-muted">›</span>
+          <span className="more-arrow text-muted">›</span>
         </Link>
       )}
 
@@ -208,11 +210,13 @@ export default async function Home() {
       <LolaRoast />
 
       <section className="mt-4 grid grid-cols-3 gap-3">
-        <Link href="/words" className="card p-3 text-center">
+        <Link href="/words" className="more-link card p-3 text-center">
           <p className="text-2xl font-bold">
             <CountUp value={learned ?? 0} />
           </p>
-          <p className="text-xs text-muted">Words learned ›</p>
+          <p className="text-xs text-muted">
+            Words learned <span className="more-arrow">›</span>
+          </p>
         </Link>
         <Link href="/review" className="card p-3 text-center">
           <p className="text-2xl font-bold">
@@ -312,8 +316,8 @@ export default async function Home() {
         <section className="mt-6">
           <div className="flex items-baseline justify-between">
             <h2 className="font-semibold">Needs work</h2>
-            <Link href="/review/mistakes" className="text-sm font-semibold text-terra">
-              🩹 Practise these ›
+            <Link href="/review/mistakes" className="more-link text-sm font-semibold text-terra">
+              🩹 Practise these <span className="more-arrow">›</span>
             </Link>
           </div>
           <ul className="card mt-2 divide-y divide-line">

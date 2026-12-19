@@ -4,6 +4,7 @@ import { speak, useSpeechInput } from "@/lib/speech";
 import type { DrillItem } from "@/lib/exercises";
 import { MicFeedback } from "@/components/MicFeedback";
 import { MemoryHooks } from "@/components/MemoryHooks";
+import { SwapIcon, SwapText } from "@/components/Motion";
 import type { AnswerFn } from "./types";
 
 /** Hear a phrase and say it back. `intro` shows the Spanish; otherwise it's recall from English. */
@@ -33,7 +34,7 @@ export function SpeakExercise({ item, intro, disabled, onAnswer }: { item: Drill
       <section className="card mt-3 p-6 text-center">
         <p className="text-sm uppercase tracking-wide text-muted">{item.en}</p>
         {revealed ? (
-          <p className="mt-3 text-3xl font-bold leading-tight">{item.es}</p>
+          <p className="anim-text-reveal mt-3 text-3xl font-bold leading-tight">{item.es}</p>
         ) : (
           <button onClick={() => setRevealed(true)} className="mt-3 text-lg font-semibold text-terra">
             Tap to peek
@@ -61,12 +62,15 @@ export function SpeakExercise({ item, intro, disabled, onAnswer }: { item: Drill
               className={`btn-3d flex h-24 w-24 items-center justify-center rounded-full bg-terra text-4xl text-white disabled:opacity-60 ${listening ? "listening" : ""}`}
               aria-label={listening ? "Stop" : "Speak"}
             >
-              {state === "processing" ? "…" : listening ? "■" : "🎤"}
+              <SwapIcon icon={state === "processing" ? "…" : listening ? "■" : "🎤"} />
             </button>
           )}
           <MicFeedback listening={listening} mode={mode} interim={interim} level={level} className="mt-3" />
           <p className="mt-2 text-sm text-muted">
-            {listening ? "Listening… tap to stop" : state === "processing" ? "Checking…" : "Tap and say it out loud"}
+            <SwapText
+              text={listening ? "Listening… tap to stop" : state === "processing" ? "Checking…" : "Tap and say it out loud"}
+              className={state === "processing" ? "shimmer-text" : ""}
+            />
           </p>
           {error && <p className="mt-2 text-center text-sm text-terra">{error}</p>}
           <form

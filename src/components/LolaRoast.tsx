@@ -55,7 +55,7 @@ export function LolaRoast() {
       <div className="flex-1">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted">Profe Lola says</p>
         {line ? (
-          <p key={line} className="anim-card-in mt-1">
+          <p key={line} className="anim-text-reveal mt-1">
             {line}
           </p>
         ) : (

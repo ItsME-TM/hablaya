@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { SwapText } from "@/components/Motion";
 
 type Call = { n: number; http_status: number; ms: number; body: unknown };
 
@@ -81,7 +82,7 @@ export function RunNow({ job, name, withDay = false }: { job: string; name: stri
           className="rounded-full bg-ink px-4 py-1.5 text-sm font-semibold text-paper disabled:opacity-60"
           aria-label={`Run ${name} now`}
         >
-          {running ? "Running…" : "Run now"}
+          <SwapText text={running ? "Running…" : "Run now"} />
         </button>
       </div>
       {withDay && !day && <p className="mt-1 text-xs text-muted">Empty day: every day not done yet (up to 7), then the cleanup. A day must be before today in UTC.</p>}

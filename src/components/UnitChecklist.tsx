@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LEARNED_CHECKLIST, loadMethod, saveMethod } from "@/lib/method";
 import { sfx } from "@/lib/sfx";
+import { DrawMark } from "@/components/Motion";
 
 /** "Before you call a topic learned": the learner's own honest check for one unit, kept on this device. */
 export function UnitChecklist({ unit }: { unit: number }) {
@@ -40,13 +41,13 @@ export function UnitChecklist({ unit }: { unit: number }) {
                 onClick={() => toggle(item.id)}
                 aria-pressed={done}
                 aria-label={item.text}
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 text-sm font-bold ${
-                  done ? "anim-pop border-olive bg-olive text-white" : "border-line"
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition-colors duration-150 ${
+                  done ? "anim-mark-badge border-olive bg-olive text-white" : "border-line"
                 }`}
               >
-                {done ? "✓" : ""}
+                {done && <DrawMark kind="check" className="h-4 w-4" />}
               </button>
-              <span className={`min-w-0 flex-1 text-sm ${done ? "text-muted line-through" : ""}`}>{item.text}</span>
+              <span className={`min-w-0 flex-1 text-sm transition-colors duration-200 ${done ? "text-muted line-through" : ""}`}>{item.text}</span>
               {item.href && !done && (
                 <Link href={item.href} className="shrink-0 text-xs font-bold text-terra">
                   Go →

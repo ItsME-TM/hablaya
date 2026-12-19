@@ -11,6 +11,7 @@ import { TALK_LEVEL_NAMES, recentPerformance, type TalkLevel } from "@/lib/talkL
 import { clearTalk, loadTalk, saveTalk, type SavedTalk } from "@/lib/talkResume";
 import { Lola } from "@/components/Lola";
 import { MicFeedback } from "@/components/MicFeedback";
+import { SwapIcon, SwapText, useDissolve } from "@/components/Motion";
 import { MissionCard } from "@/components/MissionCard";
 import { MISSIONS, missionFor } from "@/data/missions";
 import { sfx } from "@/lib/sfx";
@@ -31,6 +32,7 @@ export default function TalkPage() {
   const [scenarioId, setScenarioId] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [typed, setTyped] = useState("");
+  const { dissolve, node: dissolving } = useDissolve();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showEn, setShowEn] = useState(false);
@@ -387,17 +389,22 @@ export default function TalkPage() {
       )}
       {talkMode && (
         <p className="mt-2 text-center text-sm text-muted">
-          {speaking
-            ? `${TUTOR.name} is talking…`
-            : busy
-              ? `${TUTOR.name} is thinking of something clever…`
-              : state === "listening"
-                ? "Listening… just speak"
-                : state === "processing"
-                  ? "Checking what you said…"
-                  : paused
-                    ? "Didn't catch that. Tap 🎤 to keep going."
-                    : ""}
+          <SwapText
+            text={
+              speaking
+                ? `${TUTOR.name} is talking…`
+                : busy
+                  ? `${TUTOR.name} is thinking of something clever…`
+                  : state === "listening"
+                    ? "Listening… just speak"
+                    : state === "processing"
+                      ? "Checking what you said…"
+                      : paused
+                        ? "Didn't catch that. Tap 🎤 to keep going."
+                        : ""
+            }
+            className={busy || state === "processing" ? "shimmer-text" : ""}
+          />
         </p>
       )}
 
@@ -473,10 +480,14 @@ export default function TalkPage() {
           className="flex flex-1 gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (typed.trim()) send(typed.trim(), turns, scenarioId);
+            if (typed.trim()) {
+              dissolve(typed.trim());
+              send(typed.trim(), turns, scenarioId);
+            }
             setTyped("");
           }}
         >
+          <div className="relative flex min-w-0 flex-1">
           <input
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
@@ -485,6 +496,8 @@ export default function TalkPage() {
             disabled={busy}
             className="flex-1 rounded-full border border-line bg-card px-4 py-3 outline-none focus:border-terra"
           />
+          {dissolving}
+          </div>
         </form>
         {mode !== "none" && (
           <button
@@ -493,7 +506,7 @@ export default function TalkPage() {
             className={`flex h-12 w-12 items-center justify-center rounded-full bg-terra text-xl text-white disabled:opacity-60 ${listening ? "listening" : ""}`}
             aria-label="Speak"
           >
-            {state === "processing" ? "…" : listening ? "■" : "🎤"}
+            <SwapIcon icon={state === "processing" ? "…" : listening ? "■" : "🎤"} />
           </button>
         )}
       </div>

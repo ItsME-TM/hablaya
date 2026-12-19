@@ -19,6 +19,7 @@ import { LessonBuddy } from "@/components/LessonBuddy";
 import { MemoryHooks } from "@/components/MemoryHooks";
 import { Sheet } from "@/components/Sheet";
 import { CountUp } from "@/components/CountUp";
+import { DrawMark } from "@/components/Motion";
 import { SpeakExercise } from "@/components/exercises/SpeakExercise";
 import { ChooseExercise } from "@/components/exercises/ChooseExercise";
 import { TilesExercise } from "@/components/exercises/TilesExercise";
@@ -580,9 +581,9 @@ export function Drill({
                   <p className={`flex items-center gap-2 text-xl font-bold ${result.passed ? "text-olive" : "text-terra"}`}>
                     <span
                       aria-hidden
-                      className={`anim-pop flex h-7 w-7 items-center justify-center rounded-full text-base text-white ${result.passed ? "bg-olive" : "bg-terra"}`}
+                      className={`anim-mark-badge flex h-7 w-7 items-center justify-center rounded-full text-white ${result.passed ? "bg-olive" : "bg-terra"}`}
                     >
-                      {result.passed ? "✓" : "✕"}
+                      <DrawMark kind={result.passed ? "check" : "cross"} className="h-4 w-4" />
                     </span>
                     {result.passed ? "¡Correcto!" : result.score >= 50 ? "Casi…" : "Not quite"}
                   </p>
