@@ -487,7 +487,7 @@ export default function TalkPage() {
             setTyped("");
           }}
         >
-          <div className="relative flex flex-1">
+          <div className="relative flex min-w-0 flex-1">
           <input
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
