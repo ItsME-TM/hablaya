@@ -14,6 +14,7 @@ import { FIDGET_MOVES, REACTION_MOVES, SLEEP_MOVE, creatureMoves } from "@/data/
 import { humanoidMoves } from "@/data/humanoidMoves";
 import { DEFAULT_ANCHORS, REST_POSE, heroShowcase, resolveKeys, showPoseAt, type HeroShowcase } from "@/data/heroShowcase";
 import { creatureSfx } from "@/lib/sfx";
+import { breath as breathCurve, flicker, glowPulse, hopPose, organicWave, sighPose, springStep, volumeWidth } from "@/lib/animPrinciples";
 
 /*
  * One 3D hero, drawn with plain three.js (no React renderer). Loaded only in the browser through HeroStage
@@ -65,13 +66,22 @@ const TAP_SLOP = 6;
 /** Gentle side-to-side turn when nobody is touching it. */
 const IDLE_SWAY = 0.35;
 /** Procedural cheer / droop duration (seconds) for models without a matching animation clip. */
-const CREATURE_CHEER_SECONDS = 0.65;
+const CREATURE_CHEER_SECONDS = 0.8; // room for the crouch before the hop and the settle after it
 const CREATURE_DROOP_SECONDS = 1.1;
 /** Wing-beat speed (radians per second) and size (fraction of the model's height) while a showcase flies. */
 const FLUTTER_SPEED = 28;
 const FLUTTER_SIZE = 0.025;
 /** Ground-shake size (fraction of the model's height). */
 const SHAKE_SIZE = 0.012;
+/** Follow-through on leans (bows, rear-ups, banks): spring speed (Hz) and damping (1 = no overshoot). */
+const LEAN_SPRING_HZ = 2.6;
+const LEAN_SPRING_DAMPING = 0.6;
+/** Glow during a showcase (times normal) and how quickly it ramps there and back (per second). */
+const SHOW_GLOW_BOOST = 1.6;
+const GLOW_RAMP = 4;
+/** Firelight colour: hot (just lit) to cool (dying embers). Hot things go white-yellow, then orange, then red. */
+const FIRE_HOT = new THREE.Color(0xffd27a);
+const FIRE_COOL = new THREE.Color(0xff3a12);
 /** Cross-fade between clips (s). */
 const CLIP_FADE = 0.2;
 /** Seconds between random fidgets (a random time in this range). */
@@ -307,10 +317,15 @@ export default function Hero3D({
     box.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a94a8, 2.4));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    // Warm key, cool fill, cool rim (colour stylists' rule): forms read rounder than under flat white light, and the
+    // rim light outlines the silhouette so the hero stands off the background.
+    scene.add(new THREE.HemisphereLight(0xe6efff, 0x9a8f86, 2.3));
+    const sun = new THREE.DirectionalLight(0xfff0db, 2.3);
     sun.position.set(3, 5, 4);
     scene.add(sun);
+    const rim = new THREE.DirectionalLight(0xbfd9ff, 1.4);
+    rim.position.set(-3, 3, -4);
+    scene.add(rim);
     // Always in the scene (lights added later would make every material recompile): dark until fire flares.
     const fireLight = new THREE.PointLight(0xff7a2a, 0, 0, 2);
     scene.add(fireLight);
@@ -345,6 +360,11 @@ export default function Hero3D({
     let fidgetClips: THREE.AnimationClip[] = [];
     let nextFidgetAt = 0;
     let fireGlow = 0;
+    /** Showcase glow boost, eased toward its target so the glow swells instead of jumping. */
+    let glowBoost = 1;
+    /** Body lean that chases the pose with a spring (follow through: lags, overshoots a little, settles). */
+    const leanX = { x: 0, v: 0 };
+    const leanZ = { x: 0, v: 0 };
     let lastEmitAt = -Infinity;
     let lastDrawAt = -Infinity;
     const isSleepy = mood === "sleepy";
@@ -600,7 +620,8 @@ export default function Hero3D({
 
     /** Nothing much is moving: draw at the calm frame rate. */
     function isCalm(): boolean {
-      return showTime < 0 && !dragging && creatureCheer === 0 && creatureDroop === 0 && fireGlow < 0.01 && elapsed - lastEmitAt > PARTICLE_SETTLE_SECONDS;
+      return showTime < 0 && !dragging && creatureCheer === 0 && creatureDroop === 0 && fireGlow < 0.01 && elapsed - lastEmitAt > PARTICLE_SETTLE_SECONDS &&
+        Math.abs(leanX.v) + Math.abs(leanZ.v) + Math.abs(leanX.x) + Math.abs(leanZ.x) < 1e-3 && Math.abs(glowBoost - 1) < 0.01;
     }
 
     function frame(now: number) {
@@ -629,23 +650,24 @@ export default function Hero3D({
         const h = modelSize.y;
         if (!dragging) {
           // Creatures don't sway as one solid block: their own body clips keep them alive.
-          const target = reduceMotion || isCreature ? 0 : Math.sin(elapsed * 0.6) * IDLE_SWAY;
+          const target = reduceMotion || isCreature ? 0 : organicWave(elapsed * 0.6) * IDLE_SWAY;
           turn += (target - turn) * Math.min(1, delta * RETURN_SPEED);
         }
         let hopY = 0;
         let squash = 1;
         if (creatureCheer > 0) {
           creatureCheer = Math.max(0, creatureCheer - delta / CREATURE_CHEER_SECONDS);
-          const progress = 1 - creatureCheer;
-          hopY = Math.sin(progress * Math.PI) * h * 0.16;
-          squash = 1 + Math.sin(progress * Math.PI * 2) * 0.08; // a springy hop (no spin)
+          // Crouch, spring up, hang, fall, squash on landing and settle (see hopPose).
+          const hop = hopPose(1 - creatureCheer);
+          hopY = hop.y * h * 0.18;
+          squash = hop.sy;
         }
         let droopTilt = 0;
         if (creatureDroop > 0) {
           creatureDroop = Math.max(0, creatureDroop - delta / CREATURE_DROOP_SECONDS);
-          const sag = Math.sin((1 - creatureDroop) * Math.PI);
-          squash *= 1 - sag * 0.07; // a sigh: sinks a little and bows
-          droopTilt = sag * 0.12;
+          const sigh = sighPose(1 - creatureDroop); // a breath in, then a slow sink and bow
+          squash *= sigh.sy;
+          droopTilt = sigh.tilt * 0.12;
         }
 
         // Idle life for static models: flyers hover, the rest breathe.
@@ -655,8 +677,8 @@ export default function Hero3D({
         if (!baseAction && !reduceMotion) {
           if (isHover) {
             idleY = (Math.sin(elapsed * 2.1) * 0.5 + 0.5) * h * 0.045;
-            idleTilt = Math.sin(elapsed * 2.1) * 0.04;
-          } else breath = 1 + Math.sin(elapsed * (isSleepy ? 1.2 : 2.5)) * 0.015;
+            idleTilt = Math.sin(elapsed * 2.1 - 0.9) * 0.04; // the tilt trails the bob (overlapping action)
+          } else breath = 1 + breathCurve(elapsed, isSleepy ? 0.2 : 0.4) * 0.022; // quick in, slow out
         }
 
         // Random fidgets while calm and awake.
@@ -669,13 +691,23 @@ export default function Hero3D({
         const shake = pose.shake * h * SHAKE_SIZE;
         const flutterY = pose.flutter * Math.sin(elapsed * FLUTTER_SPEED) * h * FLUTTER_SIZE;
         const size = pose.s * growth;
-        model.rotation.set(idleTilt + droopTilt + pose.rx, turn + pose.ry, pose.rz);
+        if (reduceMotion) {
+          leanX.x = pose.rx;
+          leanZ.x = pose.rz;
+        } else {
+          springStep(leanX, pose.rx, delta, LEAN_SPRING_HZ, LEAN_SPRING_DAMPING);
+          springStep(leanZ, pose.rz, delta, LEAN_SPRING_HZ, LEAN_SPRING_DAMPING);
+        }
+        model.rotation.set(idleTilt + droopTilt + leanX.x, turn + pose.ry, leanZ.x);
         model.position.set(
           pose.x * modelSize.x + (shake ? (Math.random() - 0.5) * shake : 0),
           hopY + idleY + pose.y * h + flutterY,
           pose.z * modelSize.z + (shake ? (Math.random() - 0.5) * shake : 0),
         );
-        model.scale.set(size, size * pose.sy * breath * squash, size);
+        // Squash and stretch keep the volume: taller is thinner, shorter is wider.
+        const stretch = pose.sy * breath * squash;
+        const width = size * volumeWidth(stretch);
+        model.scale.set(width, size * stretch, width);
 
         // The shadow stays on the floor under the hero, smaller and fainter the higher it flies.
         if (shadow) {
@@ -688,12 +720,16 @@ export default function Hero3D({
         }
         if (glow) {
           const levelBoost = 0.8 + growth * 0.2;
-          const level_ = glow.strength * levelBoost * (1 + glow.pulse * Math.sin(elapsed * 2.4)) * (showTime >= 0 ? 1.6 : 1);
+          glowBoost += ((showTime >= 0 ? SHOW_GLOW_BOOST : 1) - glowBoost) * Math.min(1, delta * GLOW_RAMP);
+          // Breathes (quicker swell than fade) instead of an even sine; -1..1 like before.
+          const pulse = reduceMotion ? 0 : glowPulse(elapsed, 0.38) * 2 - 1;
+          const level_ = glow.strength * levelBoost * (1 + glow.pulse * pulse) * glowBoost;
           for (const material of glow.materials) material.emissiveIntensity = level_;
         }
         if (fireGlow > 0.001) {
           fireGlow *= Math.exp(-delta * FIRELIGHT_FADE);
-          fireLight.intensity = fireGlow * 4 * h * h * (0.75 + Math.random() * 0.25); // flickers like a flame
+          fireLight.intensity = fireGlow * 4 * h * h * flicker(elapsed); // wavers like a flame
+          fireLight.color.copy(FIRE_COOL).lerp(FIRE_HOT, fireGlow); // cools from yellow-white to red as it dies
           fireLight.distance = h * 3;
         } else fireLight.intensity = 0;
         if (Math.abs(pose.zoom - cameraZoom) > 1e-4) {

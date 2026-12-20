@@ -11,6 +11,8 @@
  *   ry turns it to its left (our right); rz rolls it (banking).
  */
 
+import { smootherstep } from "../lib/animPrinciples.ts";
+
 /** One body pose. Every channel is optional: a key keeps the previous key's value for channels it leaves out. */
 export type ShowPose = {
   x?: number;
@@ -512,10 +514,8 @@ export function heroShowcase(heroId: string): HeroShowcase | undefined {
   return HERO_SHOWCASES[heroId];
 }
 
-/** Gentle ease in & out. */
-function ease(t: number): number {
-  return t * t * (3 - 2 * t);
-}
+/** Slow in & slow out between key poses (no speed or acceleration jump at either key). */
+const ease = smootherstep;
 
 /**
  * Every channel's value at each key (keys carry forward what they leave out), starting and ending at rest.

@@ -448,15 +448,19 @@ export function createParticles(scene: THREE.Scene): ParticleSystem {
         }
         p.angle += p.spin * delta;
 
-        // Fade in fast, fade out over the last 40%.
-        const fade = Math.min(1, t / 0.08) * Math.min(1, (1 - t) / 0.4);
+        // Fade in fast, fade out over the last 40% (eased, so it melts away instead of switching off).
+        const tail = Math.min(1, (1 - t) / 0.4);
+        const fade = Math.min(1, t / 0.08) * tail * tail * (3 - 2 * tail);
+        // Colour shifts fastest at birth (a spark is hottest and cools quickest at first), size eases between its ends.
+        const ct = 1 - (1 - t) * (1 - t);
+        const st = t * t * (3 - 2 * t);
         positions[n * 3] = p.pos.x;
         positions[n * 3 + 1] = p.pos.y;
         positions[n * 3 + 2] = p.pos.z;
-        tints[n * 3] = p.c0.r + (p.c1.r - p.c0.r) * t;
-        tints[n * 3 + 1] = p.c0.g + (p.c1.g - p.c0.g) * t;
-        tints[n * 3 + 2] = p.c0.b + (p.c1.b - p.c0.b) * t;
-        sizes[n] = p.size0 + (p.size1 - p.size0) * t;
+        tints[n * 3] = p.c0.r + (p.c1.r - p.c0.r) * ct;
+        tints[n * 3 + 1] = p.c0.g + (p.c1.g - p.c0.g) * ct;
+        tints[n * 3 + 2] = p.c0.b + (p.c1.b - p.c0.b) * ct;
+        sizes[n] = p.size0 + (p.size1 - p.size0) * st;
         alphas[n] = p.alpha * fade;
         shapes[n] = p.shape;
         angles[n] = p.angle;
