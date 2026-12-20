@@ -92,6 +92,32 @@ function idleMove(look: number, wings: number): CreatureMove {
 }
 
 
+/**
+ * The phoenix doesn't stand on the floor: it hovers just off the ground, wings beating slowly (the tips trail the
+ * roots), legs tucked, rising and sinking a little while it looks around. 12 beats in the 8 s loop.
+ */
+function phoenixIdle(): CreatureMove {
+  const look = 30;
+  return {
+    name: "Idle",
+    seconds: 8,
+    loop: true,
+    beatRate: 1.5,
+    waveRate: 0.5,
+    breathRate: 0.5,
+    keys: [
+      [0, { breath: 0.03, wave: 10, beat: 18, wingSpread: -16, wingTipSpread: -6, bodyLift: 0.13, backLegs: 12, backKnees: -10, bodyPitch: -2 }],
+      [1.4, { headTurn: look, neckTurn: look * 0.4, headTilt: 6, headPitch: -4, bodyLift: 0.16 }], // drifts up, looks aside
+      [2.6, { headTurn: look * 0.8, neckTurn: look * 0.3, headTilt: 10, bodyLift: 0.14 }],
+      [3.6, { headTurn: 0, neckTurn: 0, headTilt: 0, headPitch: 0, beat: 24, wingSpread: -20, bodyLift: 0.17 }], // a few stronger beats
+      [4.6, { beat: 18, wingSpread: -16, bodyLift: 0.13 }],
+      [5.6, { headTurn: -look, neckTurn: -look * 0.4, headTilt: -6, headPitch: 5, bodyLift: 0.15 }], // the other way
+      [6.8, { headTurn: -look * 0.6, neckTurn: -look * 0.2, headTilt: -2, bodyLift: 0.14 }],
+      [7.6, { headTurn: 0, neckTurn: 0, headTilt: 0, headPitch: 0, bodyLift: 0.13 }],
+    ],
+  };
+}
+
 /** Short fidgets a calm creature plays now and then, so its idle never loops the same way. */
 export const FIDGET_MOVES = ["Yawn", "Shake", "Stretch"] as const;
 /** Reactions and moods Hero3D can ask for by name. */
@@ -228,7 +254,7 @@ export const CREATURE_MOVES: Record<string, CreatureMove[]> = {
   ],
   hero_phoenix: [
     // Its wings rest raised high: a flap goes DOWN from there (negative spread), positive spread wraps them over it.
-    idleMove(30, -10),
+    phoenixIdle(),
     {
       // Rises flapping into the flames, wraps its wings around itself as it burns, bursts them wide open reborn,
       // cries out, flies off with its legs tucked, flares its wings to land.
