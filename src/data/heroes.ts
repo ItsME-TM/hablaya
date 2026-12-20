@@ -18,6 +18,8 @@ export type HeroModel = {
   creature?: boolean;
   /** True for winged flyers that gently hover when static. */
   hover?: boolean;
+  /** A rigged flyer that lives in the air: the whole model floats this share of its height off the floor. */
+  flying?: number;
   /** A soft glow on the model (flames, magic), pulsing gently and brighter while it performs. */
   glow?: HeroGlow;
 };
@@ -213,6 +215,7 @@ export const HERO_MODELS: HeroModel[] = [
     glow: { color: "#ffffff", strength: 0.55, fromTexture: true, pulse: 0.35 },
     creature: true,
     hover: true,
+    flying: 0.14,
   },
 ];
 

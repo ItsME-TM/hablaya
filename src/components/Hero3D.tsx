@@ -289,6 +289,7 @@ export default function Hero3D({
   const file = meta?.file;
   const isCreature = Boolean(meta?.creature);
   const isHover = Boolean(meta?.hover);
+  const flyLift = meta?.flying ?? 0;
   const growth = heroGrowth(level);
 
   useEffect(() => {
@@ -701,7 +702,7 @@ export default function Hero3D({
         model.rotation.set(idleTilt + droopTilt + leanX.x, turn + pose.ry, leanZ.x);
         model.position.set(
           pose.x * modelSize.x + (shake ? (Math.random() - 0.5) * shake : 0),
-          hopY + idleY + pose.y * h + flutterY,
+          hopY + idleY + pose.y * h + flutterY + (isSleepy ? 0 : flyLift * h), // a flyer stays in the air, no landing
           pose.z * modelSize.z + (shake ? (Math.random() - 0.5) * shake : 0),
         );
         // Squash and stretch keep the volume: taller is thinner, shorter is wider.
@@ -926,7 +927,7 @@ export default function Hero3D({
       canvas.remove();
     };
     // mood, interactive, height and growth (the learner's level) change how the view is built: rebuild it.
-  }, [file, isCreature, isHover, mood, interactive, height, growth]);
+  }, [file, isCreature, isHover, flyLift, mood, interactive, height, growth]);
 
   useEffect(() => {
     if (cheerKey > 0) cheerRef.current();

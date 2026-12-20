@@ -168,7 +168,7 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
       [3.7, { s: 1 }],
       [4.4, { y: 0.75, x: 0.35, s: 0.7, ry: 0.4, zoom: 1.7 }], // soars off, wings beating
       [5.0, { y: 0.7, x: -0.35, ry: -0.4 }],
-      [5.5, { y: 0.08, x: 0, s: 1, ry: 0, zoom: 1.1 }], // swoops home and flares to land
+      [5.5, { y: 0.04, x: 0, s: 1, ry: 0, zoom: 1.1 }], // swoops home into its hover (no landing)
       [5.85, { y: 0, zoom: 1 }],
     ],
     bursts: [

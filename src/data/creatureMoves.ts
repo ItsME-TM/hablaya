@@ -54,6 +54,8 @@ export type CreatureMove = {
   seconds: number;
   /** Looping moves (idles) wrap around smoothly; others start and end at the rest pose. */
   loop?: boolean;
+  /** A one-shot that ends on its last key instead of rest, because it hands straight over to the idle it matches. */
+  holdEnd?: boolean;
   /** Cycles per second of the wing beat, tail wave and breathing (rounded so loops stay seamless). */
   beatRate?: number;
   waveRate?: number;
@@ -106,14 +108,14 @@ function phoenixIdle(): CreatureMove {
     waveRate: 0.5,
     breathRate: 0.5,
     keys: [
-      [0, { breath: 0.03, wave: 10, beat: 18, wingSpread: -16, wingTipSpread: -6, bodyLift: 0.13, backLegs: 12, backKnees: -10, bodyPitch: -2 }],
-      [1.4, { headTurn: look, neckTurn: look * 0.4, headTilt: 6, headPitch: -4, bodyLift: 0.16 }], // drifts up, looks aside
-      [2.6, { headTurn: look * 0.8, neckTurn: look * 0.3, headTilt: 10, bodyLift: 0.14 }],
-      [3.6, { headTurn: 0, neckTurn: 0, headTilt: 0, headPitch: 0, beat: 24, wingSpread: -20, bodyLift: 0.17 }], // a few stronger beats
-      [4.6, { beat: 18, wingSpread: -16, bodyLift: 0.13 }],
-      [5.6, { headTurn: -look, neckTurn: -look * 0.4, headTilt: -6, headPitch: 5, bodyLift: 0.15 }], // the other way
-      [6.8, { headTurn: -look * 0.6, neckTurn: -look * 0.2, headTilt: -2, bodyLift: 0.14 }],
-      [7.6, { headTurn: 0, neckTurn: 0, headTilt: 0, headPitch: 0, bodyLift: 0.13 }],
+      [0, { breath: 0.03, wave: 10, beat: 18, wingSpread: -16, wingTipSpread: -6, bodyLift: 0, backLegs: 12, backKnees: -10, bodyPitch: -2 }],
+      [1.4, { headTurn: look, neckTurn: look * 0.4, headTilt: 6, headPitch: -4, bodyLift: 0.03 }], // drifts up, looks aside
+      [2.6, { headTurn: look * 0.8, neckTurn: look * 0.3, headTilt: 10, bodyLift: 0.01 }],
+      [3.6, { headTurn: 0, neckTurn: 0, headTilt: 0, headPitch: 0, beat: 24, wingSpread: -20, bodyLift: 0.04 }], // a few stronger beats
+      [4.6, { beat: 18, wingSpread: -16, bodyLift: 0 }],
+      [5.6, { headTurn: -look, neckTurn: -look * 0.4, headTilt: -6, headPitch: 5, bodyLift: 0.02 }], // the other way
+      [6.8, { headTurn: -look * 0.6, neckTurn: -look * 0.2, headTilt: -2, bodyLift: 0.01 }],
+      [7.6, { headTurn: 0, neckTurn: 0, headTilt: 0, headPitch: 0, bodyLift: 0 }],
     ],
   };
 }
@@ -260,6 +262,7 @@ export const CREATURE_MOVES: Record<string, CreatureMove[]> = {
       // cries out, flies off with its legs tucked, flares its wings to land.
       name: "Rebirth",
       seconds: 6.0,
+      holdEnd: true, // glides straight back into its hovering idle (no landing, no settle)
       beatRate: 2.6,
       keys: [
         [0.5, { wingSpread: -26, wingTipSpread: -8, beat: 24, neckPitch: -8, headPitch: 2, backLegs: 12, backKnees: -10, breath: 0.02, wave: 12 }], // rises into the fire, flapping
@@ -271,8 +274,9 @@ export const CREATURE_MOVES: Record<string, CreatureMove[]> = {
         [3.95, { chestSwell: 0.02, wingSweep: 0, wingSpread: -26, wingTipSpread: -8, beat: 26, bodyPitch: 0, chestPitch: 0, neckPitch: -6, headPitch: 2 }], // takes off
         [4.4, { bodyPitch: 12, bodyRoll: -12, neckPitch: -10, headPitch: -2, beat: 28, backLegs: 35, backKnees: -30 }], // soars, legs tucked
         [5.0, { bodyRoll: 12 }],
-        [5.45, { bodyRoll: 0, bodyPitch: -10, beat: 16, wingSpread: -34, backLegs: -10, backKnees: 8, neckPitch: -4, headPitch: 4 }], // flares to land
-        [5.8, { bodyPitch: 0, beat: 0, wingSpread: -6, wingTipSpread: 0, backLegs: 0, backKnees: 0, neckPitch: 0, headPitch: 0, chestSwell: 0 }],
+        [5.45, { bodyRoll: 0, bodyPitch: -2, beat: 20, wingSpread: -18, backLegs: 12, backKnees: -10, neckPitch: -2, headPitch: 0 }], // glides home
+        // Back in its hover: the idle's opening pose, so the hand-over is seamless.
+        [5.8, { bodyPitch: -2, beat: 18, wingSpread: -16, wingTipSpread: -6, wingSweep: 0, backLegs: 12, backKnees: -10, neckPitch: 0, headPitch: 0, chestSwell: 0, breath: 0.03, wave: 10 }],
       ],
     },
     ...petMoves(-1),
@@ -338,7 +342,7 @@ export function resolveMoveKeys(move: CreatureMove): { time: number; pose: Recor
   }
   if (move.loop) return frames;
   if (frames.length === 0 || frames[0].time > 0) frames.unshift({ time: 0, pose: { ...REST_MOVE_POSE } });
-  frames.push({ time: move.seconds, pose: { ...REST_MOVE_POSE } });
+  frames.push({ time: move.seconds, pose: move.holdEnd ? { ...current } : { ...REST_MOVE_POSE } });
   return frames;
 }
 
