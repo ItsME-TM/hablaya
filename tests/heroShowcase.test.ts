@@ -22,7 +22,7 @@ test("showcase: every hero has its own purchase performance", () => {
     assert.ok(show.caption.length > 5, hero.id);
     assert.ok(!captions.has(show.caption), `${hero.id} reuses a caption`);
     captions.add(show.caption);
-    assert.ok(show.bursts.length > 0, `${hero.id} has no effects`);
+    assert.ok(show.bursts.length > 0 || show.calm, `${hero.id} has no effects`);
   }
   assert.deepEqual(new Set(Object.keys(HERO_SHOWCASES)), new Set(HERO_MODELS.map((h) => h.id)));
 });

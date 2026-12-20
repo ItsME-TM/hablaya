@@ -97,6 +97,8 @@ export type HeroShowcase = {
   clips?: ShowClip[];
   bursts: ShowBurst[];
   anchors?: ShowAnchors;
+  /** A quiet show: only its own body move, with no effects and no travel. */
+  calm?: boolean;
 };
 
 export const DEFAULT_ANCHORS: ShowAnchors = {
@@ -154,36 +156,13 @@ export const HERO_SHOWCASES: Record<string, HeroShowcase> = {
     ],
   },
   hero_phoenix: {
-    caption: "Burns to ash, is reborn and soars off in flames!",
-    seconds: 6.0,
-    anchors: { tail: { bone: "tail1", at: [0, 0.3, -0.25] } },
-    clips: [{ clip: /^Rebirth$/, from: 0, to: 6.0 }],
-    keys: [
-      [0.5, { y: 0.1, zoom: 1.3 }], // rises on a column of fire, wings wide
-      [1.3, { y: 0.14, s: 1.04 }],
-      [1.9, { s: 0.6, sy: 0.75, y: 0.06 }], // wraps its wings round itself and burns down...
-      [2.25, { s: 0.01, sy: 1, y: 0 }], // ...to a pile of ash
-      [3.0, { s: 0.01 }], // the ash smoulders
-      [3.35, { s: 1.15, y: 0.12 }], // bursts out of the ash, wings flung open
-      [3.7, { s: 1 }],
-      [4.4, { y: 0.75, x: 0.35, s: 0.7, ry: 0.4, zoom: 1.7 }], // soars off, wings beating
-      [5.0, { y: 0.7, x: -0.35, ry: -0.4 }],
-      [5.5, { y: 0.04, x: 0, s: 1, ry: 0, zoom: 1.1 }], // swoops home into its hover (no landing)
-      [5.85, { y: 0, zoom: 1 }],
-    ],
-    bursts: [
-      { fx: "flameColumn", at: 0.1, for: 2.0, from: "feet" },
-      { fx: "fire", at: 1.0, for: 1.1, from: "center", dir: [0, 1, 0], amount: 0.5 },
-      { fx: "embers", at: 0.4, for: 1.8, from: "center" },
-      { fx: "ash", at: 1.95, from: "center", amount: 1.3 },
-      { fx: "ash", at: 2.0, for: 1.2, from: "center", amount: 0.5 },
-      { fx: "embers", at: 2.2, for: 1.1, from: "feet", amount: 0.5 },
-      { fx: "fireball", at: 3.25, from: "center", amount: 1.2 },
-      { fx: "shockwave", at: 3.3, from: "feet" },
-      { fx: "sparkles", at: 3.35, from: "center", amount: 1.2 },
-      { fx: "fire", at: 3.8, for: 1.6, from: "tail", dir: [0, -0.3, -1], amount: 0.8 },
-      { fx: "embers", at: 3.8, for: 1.8, from: "center", amount: 1.2 },
-    ],
+    // Just the hover: slow, deep wing beats while it floats in place. No vanishing, no flying round the screen.
+    caption: "Floats on slow, glowing wing beats.",
+    seconds: 5,
+    calm: true,
+    clips: [{ clip: /^Glide$/, from: 0, to: 5 }],
+    keys: [],
+    bursts: [],
   },
   hero_griffin: {
     caption: "Soars, screeches and sheds golden feathers!",

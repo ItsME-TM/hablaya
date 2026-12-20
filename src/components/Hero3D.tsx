@@ -876,9 +876,12 @@ export default function Hero3D({
           if (isSleepy && !sleepClip) baseAction.timeScale = 0.4; // no sleep move: a slow, drowsy idle
           happyClip = pickClip(allClips, HAPPY_CLIPS);
           if (happyClip === idleClip) happyClip = undefined;
-          fidgetClips = FIDGET_MOVES.map((name) => bodyClips.find((clip) => clip.name === name)).filter(
-            (clip): clip is THREE.AnimationClip => Boolean(clip),
-          );
+          // A flyer (the phoenix) just floats: no yawns or shakes interrupting its hover.
+          fidgetClips = flyLift
+            ? []
+            : FIDGET_MOVES.map((name) => bodyClips.find((clip) => clip.name === name)).filter(
+                (clip): clip is THREE.AnimationClip => Boolean(clip),
+              );
           nextFidgetAt = FIDGET_MIN_GAP * 0.5 + Math.random() * FIDGET_MIN_GAP;
           mixer.addEventListener("finished", (event) => {
             if (event.action !== onceAction || showTime >= 0) return;

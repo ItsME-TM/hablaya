@@ -98,6 +98,12 @@ function idleMove(look: number, wings: number): CreatureMove {
  * The phoenix doesn't stand on the floor: it hovers just off the ground, wings beating slowly (the tips trail the
  * roots), legs tucked, rising and sinking a little while it looks around. 12 beats in the 8 s loop.
  */
+/** The phoenix's hovering pose: every channel its idle opens with (its other moves start and end here too). */
+const PHOENIX_HOVER: MovePose = {
+  breath: 0.03, wave: 10, beat: 18, wingSpread: -16, wingTipSpread: -6, wingSweep: 0, bodyLift: 0, bodyPitch: -2, backLegs: 12, backKnees: -10,
+  headTurn: 0, neckTurn: 0, headTilt: 0, headPitch: 0, neckPitch: 0, chestSwell: 0,
+};
+
 function phoenixIdle(): CreatureMove {
   const look = 30;
   return {
@@ -108,7 +114,7 @@ function phoenixIdle(): CreatureMove {
     waveRate: 0.5,
     breathRate: 0.5,
     keys: [
-      [0, { breath: 0.03, wave: 10, beat: 18, wingSpread: -16, wingTipSpread: -6, bodyLift: 0, backLegs: 12, backKnees: -10, bodyPitch: -2 }],
+      [0, PHOENIX_HOVER],
       [1.4, { headTurn: look, neckTurn: look * 0.4, headTilt: 6, headPitch: -4, bodyLift: 0.03 }], // drifts up, looks aside
       [2.6, { headTurn: look * 0.8, neckTurn: look * 0.3, headTilt: 10, bodyLift: 0.01 }],
       [3.6, { headTurn: 0, neckTurn: 0, headTilt: 0, headPitch: 0, beat: 24, wingSpread: -20, bodyLift: 0.04 }], // a few stronger beats
@@ -258,25 +264,18 @@ export const CREATURE_MOVES: Record<string, CreatureMove[]> = {
     // Its wings rest raised high: a flap goes DOWN from there (negative spread), positive spread wraps them over it.
     phoenixIdle(),
     {
-      // Rises flapping into the flames, wraps its wings around itself as it burns, bursts them wide open reborn,
-      // cries out, flies off with its legs tucked, flares its wings to land.
-      name: "Rebirth",
-      seconds: 6.0,
-      holdEnd: true, // glides straight back into its hovering idle (no landing, no settle)
-      beatRate: 2.6,
+      // Its showcase: nothing but the hover, the wings beating a little deeper and slower, the body rising and
+      // sinking softly. Starts and ends on the idle's opening pose, so it blends in and out with no jump.
+      name: "Glide",
+      seconds: 5,
+      beatRate: 1.2,
+      holdEnd: true,
       keys: [
-        [0.5, { wingSpread: -26, wingTipSpread: -8, beat: 24, neckPitch: -8, headPitch: 2, backLegs: 12, backKnees: -10, breath: 0.02, wave: 12 }], // rises into the fire, flapping
-        [1.3, { wingSpread: -22, beat: 18, bodyPitch: -4 }],
-        [1.9, { wingSpread: 26, wingTipSpread: 18, wingSweep: 10, beat: 0, bodyPitch: 6, chestPitch: 4, neckPitch: 8, headPitch: 6, chestSwell: -0.05, backLegs: 0, backKnees: 0 }], // wraps itself up as it burns
-        [2.9, { wingSpread: 28 }], // ash (hidden by the showcase scale)
-        [3.3, { wingSpread: -55, wingTipSpread: -22, wingSweep: -6, bodyPitch: -6, chestPitch: -4, neckPitch: -12, headPitch: -4, chestSwell: 0.08 }], // BURSTS wide open
-        [3.6, { wingSpread: -50, neckPitch: -14, headPitch: -6 }], // cries out
-        [3.95, { chestSwell: 0.02, wingSweep: 0, wingSpread: -26, wingTipSpread: -8, beat: 26, bodyPitch: 0, chestPitch: 0, neckPitch: -6, headPitch: 2 }], // takes off
-        [4.4, { bodyPitch: 12, bodyRoll: -12, neckPitch: -10, headPitch: -2, beat: 28, backLegs: 35, backKnees: -30 }], // soars, legs tucked
-        [5.0, { bodyRoll: 12 }],
-        [5.45, { bodyRoll: 0, bodyPitch: -2, beat: 20, wingSpread: -18, backLegs: 12, backKnees: -10, neckPitch: -2, headPitch: 0 }], // glides home
-        // Back in its hover: the idle's opening pose, so the hand-over is seamless.
-        [5.8, { bodyPitch: -2, beat: 18, wingSpread: -16, wingTipSpread: -6, wingSweep: 0, backLegs: 12, backKnees: -10, neckPitch: 0, headPitch: 0, chestSwell: 0, breath: 0.03, wave: 10 }],
+        [0, PHOENIX_HOVER],
+        [1.2, { beat: 26, wingSpread: -22, wingTipSpread: -9, bodyLift: 0.05, headPitch: -3 }],
+        [2.6, { beat: 28, wingSpread: -24, bodyLift: 0.07, headPitch: -4, chestSwell: 0.03 }],
+        [3.8, { beat: 22, wingSpread: -18, bodyLift: 0.03, headPitch: -1, chestSwell: 0 }],
+        [4.8, PHOENIX_HOVER],
       ],
     },
     ...petMoves(-1),

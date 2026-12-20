@@ -40,13 +40,16 @@ test("creature moves: one-shot moves start and end at rest; idles wrap around se
       const start = sampleMove(move, frames, 0);
       const end = sampleMove(move, frames, move.seconds);
       if (!move.loop) {
-        assert.deepEqual(keyedChannels(start), REST_MOVE_POSE, `${heroId} ${move.name} jumps at the start`);
-        if (!move.holdEnd) assert.deepEqual(keyedChannels(end), REST_MOVE_POSE, `${heroId} ${move.name} ends off rest`);
-        else {
-          // It hands over to the idle, so it must end on the idle's opening pose.
+        if (!move.holdEnd) {
+          assert.deepEqual(keyedChannels(start), REST_MOVE_POSE, `${heroId} ${move.name} jumps at the start`);
+          assert.deepEqual(keyedChannels(end), REST_MOVE_POSE, `${heroId} ${move.name} ends off rest`);
+        } else {
+          // It blends in from and back out to the idle, so it must start and end on the idle's opening pose.
           const idle = moves.find((other) => other.loop && other.name === "Idle");
           assert.ok(idle, `${heroId} ${move.name} holds its end but has no idle`);
-          assert.deepEqual(keyedChannels(end), keyedChannels(sampleMove(idle, resolveMoveKeys(idle), 0)), `${heroId} ${move.name} doesn't end on the idle pose`);
+          const idleStart = keyedChannels(sampleMove(idle, resolveMoveKeys(idle), 0));
+          assert.deepEqual(keyedChannels(start), idleStart, `${heroId} ${move.name} doesn't start on the idle pose`);
+          assert.deepEqual(keyedChannels(end), idleStart, `${heroId} ${move.name} doesn't end on the idle pose`);
         }
         continue;
       }
