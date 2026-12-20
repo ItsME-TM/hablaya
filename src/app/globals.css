@@ -29,6 +29,18 @@
  */
 :root {
   color-scheme: light;
+  /*
+   * Motion tokens (Disney's "slow in and slow out"; see the Animation Principles guide in the project files).
+   * Arrivals ease out, exits ease in (and run about 2/3 as long), moves and loops ease in-out, playful pops spring.
+   * Linear is only for motion that really is constant (spinners, rain that is already falling).
+   */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-soft-spring: cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  /* Breathing loops: a quicker swell, a slower settle. */
+  --ease-breathe: cubic-bezier(0.37, 0, 0.63, 1);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -100,7 +112,7 @@ body {
   border-radius: inherit;
   border: 4px solid color-mix(in srgb, var(--color-terra) 70%, transparent);
   pointer-events: none;
-  animation: pulse-ring 1.2s ease-out infinite;
+  animation: pulse-ring 1.2s var(--ease-out) infinite;
 }
 
 /* ---------- Motion ---------- */
@@ -112,29 +124,40 @@ body {
   from { opacity: 0; transform: translateX(24px); }
   to { opacity: 1; transform: translateX(0); }
 }
+/* Pop: comes in squashed, stretches past full size, squashes a touch and settles (volume kept: wide when short). */
 @keyframes pop {
-  0% { transform: scale(0.6); opacity: 0; }
-  60% { transform: scale(1.12); opacity: 1; }
+  0% { transform: scale(0.5, 0.4); opacity: 0; }
+  45% { transform: scale(0.96, 1.16); opacity: 1; }
+  70% { transform: scale(1.08, 0.94); }
+  88% { transform: scale(0.98, 1.02); }
   100% { transform: scale(1); }
 }
+/* Shake: dies down (follow through) instead of rocking the same size twice. */
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-6px); }
-  75% { transform: translateX(6px); }
+  12% { transform: translateX(-8px); }
+  30% { transform: translateX(7px); }
+  48% { transform: translateX(-5px); }
+  66% { transform: translateX(3px); }
+  84% { transform: translateX(-1px); }
 }
+/* Confetti flutters down in arcs (paper sways side to side as it falls), speeding up like it has weight. */
 @keyframes confetti-fall {
-  0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
-  100% { transform: translateY(105vh) rotate(720deg); opacity: 0.8; }
+  0% { transform: translate(0, -10vh) rotate(0deg) rotateY(0deg); opacity: 1; }
+  25% { transform: translate(18px, 18vh) rotate(180deg) rotateY(180deg); }
+  50% { transform: translate(-14px, 46vh) rotate(360deg) rotateY(360deg); }
+  75% { transform: translate(12px, 75vh) rotate(540deg) rotateY(540deg); opacity: 1; }
+  100% { transform: translate(-6px, 105vh) rotate(720deg) rotateY(720deg); opacity: 0.6; }
 }
 @keyframes shimmer {
   0% { opacity: 0.55; }
   50% { opacity: 1; }
   100% { opacity: 0.55; }
 }
-.anim-slide-up { animation: slide-up 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
-.anim-card-in { animation: card-in 0.3s ease-out; }
-.anim-pop { animation: pop 0.45s ease-out; }
-.anim-shake { animation: shake 0.3s ease-in-out 2; }
+.anim-slide-up { animation: slide-up 0.32s var(--ease-soft-spring); }
+.anim-card-in { animation: card-in 0.34s var(--ease-out); }
+.anim-pop { animation: pop 0.5s var(--ease-out); }
+.anim-shake { animation: shake 0.5s var(--ease-out); }
 /* Skeleton: a soft light sweeps across the placeholder (transform only), instead of the whole block blinking. */
 .skeleton { position: relative; overflow: hidden; background: var(--color-line); border-radius: 0.75rem; }
 .skeleton::after {
@@ -143,7 +166,7 @@ body {
   inset: 0;
   transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-card) 55%, transparent), transparent);
-  animation: skeleton-sweep 1.4s ease-in-out infinite;
+  animation: skeleton-sweep 1.4s var(--ease-in-out) infinite;
 }
 @keyframes skeleton-sweep {
   to { transform: translateX(100%); }
@@ -156,7 +179,7 @@ body {
   border-radius: 2px;
   pointer-events: none;
   z-index: 50;
-  animation: confetti-fall 2.4s ease-in forwards;
+  animation: confetti-fall 2.4s cubic-bezier(0.45, 0, 0.75, 0.6) forwards;
 }
 
 /* Scrolls without showing a scrollbar (panels, sheets) */
@@ -219,12 +242,12 @@ body {
  * than display:none, because iPhone could leave a fixed bar that came back from display:none without working
  * tap areas. Hidden = moved off screen + invisible + not tappable.
  */
-[data-nav] { transition: transform 0.25s ease-out, visibility 0s; }
+[data-nav] { transition: transform 0.28s var(--ease-out), visibility 0s; }
 body.drilling [data-nav] {
   transform: translateY(100%);
   visibility: hidden;
   pointer-events: none;
-  transition: transform 0.2s ease-in, visibility 0s linear 0.2s;
+  transition: transform 0.2s var(--ease-in), visibility 0s linear 0.2s;
 }
 @media (min-width: 768px) {
   body.drilling [data-nav] { transform: translateX(-100%); }
@@ -239,15 +262,18 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
   from { opacity: 0; }
   to { opacity: 1; }
 }
-.anim-page { animation: page-in 0.18s ease-out; }
+.anim-page { animation: page-in 0.2s var(--ease-out); }
 
 /* "+10 XP" that floats up after a correct answer */
+/* Pops up with a stretch, then drifts up in a gentle arc and fades. */
 @keyframes float-up {
-  0% { opacity: 0; transform: translateY(6px) scale(0.9); }
-  20% { opacity: 1; transform: translateY(0) scale(1.05); }
-  100% { opacity: 0; transform: translateY(-28px) scale(1); }
+  0% { opacity: 0; transform: translate(0, 6px) scale(0.8, 0.7); }
+  18% { opacity: 1; transform: translate(0, -2px) scale(0.98, 1.12); }
+  32% { transform: translate(1px, -6px) scale(1.04, 0.97); }
+  65% { opacity: 1; transform: translate(4px, -18px) scale(1); }
+  100% { opacity: 0; transform: translate(2px, -30px) scale(0.96); }
 }
-.anim-float-up { animation: float-up 1.1s ease-out forwards; pointer-events: none; }
+.anim-float-up { animation: float-up 1.1s var(--ease-out) forwards; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .anim-slide-up, .anim-card-in, .anim-pop, .anim-shake, .listening::after, .skeleton, .anim-page, .anim-float-up { animation: none; }
@@ -273,39 +299,47 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
   border-radius: 9999px;
   background: rgb(255 255 255 / 0.35);
 }
+/* Glows breathe: a quicker swell (warming from honey toward coral at the peak) and a slower fade. */
 @keyframes combo-glow {
   0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-saffron) 0%, transparent); }
-  50% { box-shadow: 0 0 12px 2px color-mix(in srgb, var(--color-saffron) 55%, transparent); }
+  40% { box-shadow: 0 0 14px 3px color-mix(in srgb, var(--color-saffron) 70%, var(--color-terra) 30%); }
 }
-.anim-combo-glow { animation: combo-glow 1.4s ease-in-out infinite; }
+.anim-combo-glow { animation: combo-glow 1.4s var(--ease-breathe) infinite; }
 @keyframes combo-pop {
-  0% { transform: translateY(8px) scale(0.6); opacity: 0; }
-  50% { transform: translateY(-2px) scale(1.15); opacity: 1; }
+  0% { transform: translateY(8px) scale(0.7, 0.5); opacity: 0; }
+  45% { transform: translateY(-3px) scale(0.95, 1.2); opacity: 1; }
+  70% { transform: translateY(0) scale(1.1, 0.92); }
   100% { transform: translateY(0) scale(1); opacity: 1; }
 }
-.anim-combo-pop { animation: combo-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+.anim-combo-pop { animation: combo-pop 0.5s var(--ease-out) both; }
 @keyframes answer-bounce {
   0%, 100% { transform: scale(1); }
-  40% { transform: scale(1.03); }
-  70% { transform: scale(0.99); }
+  15% { transform: scale(0.98); }
+  45% { transform: scale(1.035); }
+  75% { transform: scale(0.995); }
 }
-.anim-answer-bounce { animation: answer-bounce 0.4s ease-out; }
+.anim-answer-bounce { animation: answer-bounce 0.42s var(--ease-out); }
+/* The heart jumps, then falls away in an arc, turning as it speeds up. */
 @keyframes heart-break {
-  0% { opacity: 0; transform: translateY(0) scale(0.6); }
-  25% { opacity: 1; transform: translateY(-4px) scale(1.2); }
-  100% { opacity: 0; transform: translateY(22px) scale(0.9) rotate(-15deg); }
+  0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  22% { opacity: 1; transform: translate(-2px, -6px) scale(1.15, 1.25); }
+  40% { transform: translate(-4px, -4px) scale(1) rotate(-4deg); }
+  100% { opacity: 0; transform: translate(-12px, 24px) scale(0.9) rotate(-22deg); }
 }
-.anim-heart-break { animation: heart-break 0.9s ease-out forwards; pointer-events: none; }
+.anim-heart-break { animation: heart-break 0.9s cubic-bezier(0.3, 0, 0.7, 1) forwards; pointer-events: none; }
+/* Bob: stretches as it rises, slows at the top, squashes a little at the bottom (volume kept). */
 @keyframes bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-5px); }
+  0%, 100% { transform: translateY(0) scale(1.03, 0.97); }
+  15% { transform: translateY(-1px) scale(0.98, 1.03); }
+  50% { transform: translateY(-5px) scale(1); }
+  85% { transform: translateY(-1px) scale(0.99, 1.01); }
 }
-.anim-bob { animation: bob 1.6s ease-in-out infinite; }
+.anim-bob { animation: bob 1.6s var(--ease-in-out) infinite; transform-origin: bottom center; }
 @keyframes pop-over {
   from { opacity: 0; transform: translateY(-6px) scale(0.96); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
-.anim-pop-over { animation: pop-over 0.18s ease-out; transform-origin: top center; }
+.anim-pop-over { animation: pop-over 0.2s var(--ease-out); transform-origin: top center; }
 @media (prefers-reduced-motion: reduce) {
   .progress-fill { transition: none; }
   .anim-combo-glow, .anim-combo-pop, .anim-answer-bounce, .anim-bob, .anim-pop-over { animation: none; }
@@ -328,15 +362,17 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
 
 /* Typing indicator (Talk) */
 @keyframes typing {
-  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
-  30% { transform: translateY(-4px); opacity: 1; }
+  0%, 60%, 100% { transform: translateY(0) scale(1); opacity: 0.4; }
+  8% { transform: translateY(0.5px) scale(1.12, 0.88); }
+  30% { transform: translateY(-4px) scale(0.92, 1.1); opacity: 1; }
+  50% { transform: translateY(0) scale(1.08, 0.92); }
 }
 .typing-dot {
   width: 7px;
   height: 7px;
   border-radius: 9999px;
   background: var(--color-muted);
-  animation: typing 1s ease-in-out infinite;
+  animation: typing 1s var(--ease-in-out) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .typing-dot { animation: none; }
@@ -364,7 +400,7 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
 }
 @keyframes glow-pulse {
   0%, 100% { opacity: 0.55; transform: scale(0.95); }
-  50% { opacity: 0.9; transform: scale(1.08); }
+  40% { opacity: 0.92; transform: scale(1.08); }
 }
 @keyframes num-roll {
   0% { transform: translateY(60%); opacity: 0; }
@@ -375,8 +411,8 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
   to { transform: translateY(-80%); opacity: 0; }
 }
 @keyframes rise-in {
-  from { transform: translateY(18px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+  from { transform: translateY(18px) scale(0.98, 1.03); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
 }
 @keyframes burst {
   0% { transform: rotate(var(--a)) translateY(0) scale(0.4); opacity: 1; }
@@ -387,10 +423,13 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
   60% { transform: perspective(600px) rotateY(20deg) scale(1.1); opacity: 1; }
   100% { transform: perspective(600px) rotateY(0) scale(1); }
 }
+/* Falls in stretched, squashes wide on landing, bounces once and settles. */
 @keyframes drop-in {
-  0% { transform: translateY(-120px) scale(0.6); opacity: 0; }
-  60% { transform: translateY(8px) scale(1.1); opacity: 1; }
-  80% { transform: translateY(-4px) scale(0.97); }
+  0% { transform: translateY(-120px) scale(0.7, 0.9); opacity: 0; }
+  50% { transform: translateY(-10px) scale(0.92, 1.14); opacity: 1; }
+  62% { transform: translateY(6px) scale(1.18, 0.82); }
+  78% { transform: translateY(-6px) scale(0.97, 1.04); }
+  90% { transform: translateY(1px) scale(1.02, 0.98); }
   100% { transform: translateY(0) scale(1); }
 }
 @keyframes dot-light {
@@ -398,16 +437,16 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
   60% { transform: scale(1.25); }
   100% { transform: scale(1); }
 }
-.anim-celebrate-in { animation: celebrate-in 0.25s ease-out; }
-.anim-flame { animation: flame-in 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.2) both, flame-flicker 1.6s ease-in-out 0.8s infinite; }
+.anim-celebrate-in { animation: celebrate-in 0.25s var(--ease-out); }
+.anim-flame { animation: flame-in 0.8s var(--ease-soft-spring) both, flame-flicker 1.6s var(--ease-in-out) 0.8s infinite; }
 .anim-rays { animation: rays-spin 14s linear infinite; }
-.anim-glow { animation: glow-pulse 2s ease-in-out infinite; }
+.anim-glow { animation: glow-pulse 2s var(--ease-breathe) infinite; }
 .anim-num-roll { animation: num-roll 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
-.anim-num-out { animation: num-out 0.35s ease-in forwards; }
-.anim-rise { animation: rise-in 0.45s ease-out both; }
-.anim-burst { animation: burst 0.9s ease-out both; }
+.anim-num-out { animation: num-out 0.3s var(--ease-in) forwards; }
+.anim-rise { animation: rise-in 0.45s var(--ease-out) both; }
+.anim-burst { animation: burst 0.9s var(--ease-out) both; }
 .anim-flip-in { animation: flip-in 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
-.anim-drop-in { animation: drop-in 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.anim-drop-in { animation: drop-in 0.85s cubic-bezier(0.45, 0, 0.55, 1) both; }
 .anim-dot-light { animation: dot-light 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
 @media (prefers-reduced-motion: reduce) {
   .anim-celebrate-in, .anim-flame, .anim-rays, .anim-glow, .anim-num-roll, .anim-rise, .anim-flip-in, .anim-drop-in, .anim-dot-light { animation: none; }
@@ -427,14 +466,18 @@ body.drilling { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
   0%, 100% { transform: rotate(-6deg); }
   50% { transform: rotate(6deg); }
 }
+/* Squashes on the hit, swings away, then swings back smaller each time (follow through on a rope). */
 @keyframes pinata-hit {
   0% { transform: rotate(0) scale(1); }
-  30% { transform: rotate(-18deg) scale(0.92); }
-  60% { transform: rotate(14deg) scale(1.04); }
+  12% { transform: rotate(-4deg) scale(1.08, 0.9); }
+  32% { transform: rotate(-20deg) scale(0.96, 1.04); }
+  56% { transform: rotate(13deg) scale(1); }
+  76% { transform: rotate(-6deg); }
+  90% { transform: rotate(2deg); }
   100% { transform: rotate(0) scale(1); }
 }
-.anim-pinata { animation: pinata-swing 2.4s ease-in-out infinite; transform-origin: top center; }
-.anim-pinata-hit { animation: pinata-hit 0.45s ease-out; transform-origin: top center; }
+.anim-pinata { animation: pinata-swing 2.4s var(--ease-in-out) infinite; transform-origin: top center; }
+.anim-pinata-hit { animation: pinata-hit 0.6s var(--ease-out); transform-origin: top center; }
 @media (prefers-reduced-motion: reduce) {
   .anim-pinata, .anim-pinata-hit { animation: none; }
 }
@@ -455,37 +498,39 @@ html, body { overflow-x: clip; }
 /* ---------- Avatar: the portrait pops in when tried on, and breathes ---------- */
 .avatar-layer-in, .avatar-breathe { transform-box: fill-box; transform-origin: center; }
 @keyframes avatar-layer-in {
-  0% { transform: scale(0.6); opacity: 0; }
-  60% { transform: scale(1.12); opacity: 1; }
+  0% { transform: scale(0.6, 0.5); opacity: 0; }
+  50% { transform: scale(0.98, 1.14); opacity: 1; }
+  75% { transform: scale(1.05, 0.96); }
   100% { transform: scale(1); }
 }
 @keyframes avatar-fade-in {
   from { opacity: 0; transform: scale(1.08); }
   to { opacity: 1; transform: scale(1); }
 }
-.avatar-layer-in { animation: avatar-layer-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
-.avatar-bg-in, .avatar-ring-in { animation: avatar-fade-in 0.5s ease-out; }
+.avatar-layer-in { animation: avatar-layer-in 0.48s var(--ease-out); }
+.avatar-bg-in, .avatar-ring-in { animation: avatar-fade-in 0.5s var(--ease-out); }
 
+/* Breath: in over 40%, out over 60%; the chest rises and narrows a hair, so the volume stays the same. */
 @keyframes avatar-breathe {
-  0%, 100% { transform: translateY(0) scaleY(1); }
-  50% { transform: translateY(-0.8%) scaleY(1.01); }
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  40% { transform: translateY(-0.8%) scale(0.995, 1.012); }
 }
-.avatar-breathe { animation: avatar-breathe 3.2s ease-in-out infinite; transform-origin: bottom center; }
+.avatar-breathe { animation: avatar-breathe 3.2s var(--ease-in-out) infinite; transform-origin: bottom center; }
 
 /* ---------- Wardrobe ---------- */
 /* Glowing stage behind the big preview. */
 @keyframes stage-glow {
   0%, 100% { opacity: 0.55; transform: scale(0.92); }
-  50% { opacity: 0.9; transform: scale(1.05); }
+  40% { opacity: 0.92; transform: scale(1.05); }
 }
-.stage-glow { animation: stage-glow 3s ease-in-out infinite; }
+.stage-glow { animation: stage-glow 3s var(--ease-breathe) infinite; }
 /* Sparkles that fly out of the preview when a piece goes on (uses --a angle and --d distance, like .anim-burst). */
 @keyframes sparkle-out {
   0% { transform: rotate(var(--a)) translateY(0) scale(0.3); opacity: 0; }
   20% { opacity: 1; }
   100% { transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) scale(1); opacity: 0; }
 }
-.sparkle-out { animation: sparkle-out 0.8s ease-out forwards; }
+.sparkle-out { animation: sparkle-out 0.8s var(--ease-out) forwards; }
 /* A shine that sweeps across epic and legendary cards. */
 @keyframes card-shine {
   0%, 70% { transform: translateX(-120%) skewX(-20deg); }
@@ -498,36 +543,46 @@ html, body { overflow-x: clip; }
   inset: 0;
   width: 40%;
   background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
-  animation: card-shine 3.2s ease-in-out infinite;
+  animation: card-shine 3.2s var(--ease-in-out) infinite;
   pointer-events: none;
 }
 @keyframes legendary-glow {
   0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-saffron) 0%, transparent); }
-  50% { box-shadow: 0 0 18px 2px color-mix(in srgb, var(--color-saffron) 55%, transparent); }
+  40% { box-shadow: 0 0 20px 3px color-mix(in srgb, var(--color-saffron) 68%, var(--color-terra) 32%); }
 }
-.legendary-glow { animation: legendary-glow 2.4s ease-in-out infinite; }
+.legendary-glow { animation: legendary-glow 2.4s var(--ease-breathe) infinite; }
 @keyframes dice-roll {
   to { transform: rotate(720deg); }
 }
 .dice-roll { display: inline-block; animation: dice-roll 0.8s cubic-bezier(0.3, 0.7, 0.4, 1); }
+/* Gem bump: dips first (anticipation), springs up stretched, squashes and settles. */
 @keyframes gem-bump {
   0% { transform: scale(1); }
-  40% { transform: scale(1.25); }
+  15% { transform: scale(1.06, 0.88); }
+  45% { transform: scale(1.12, 1.3); }
+  70% { transform: scale(1.06, 0.95); }
   100% { transform: scale(1); }
 }
-.gem-bump { animation: gem-bump 0.5s ease-out; }
+.gem-bump { animation: gem-bump 0.55s var(--ease-out); }
+/* Stamp: slams down (ease in), squashes flat on impact, springs back. */
 @keyframes stamp-in {
   0% { transform: scale(2.4) rotate(-18deg); opacity: 0; }
-  60% { transform: scale(0.9) rotate(-12deg); opacity: 1; }
+  55% { transform: scale(1) rotate(-12deg); opacity: 1; }
+  68% { transform: scale(1.12, 0.86) rotate(-12deg); }
+  84% { transform: scale(0.97, 1.03) rotate(-12deg); }
   100% { transform: scale(1) rotate(-12deg); }
 }
-.stamp-in { animation: stamp-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.35s both; }
+.stamp-in { animation: stamp-in 0.6s cubic-bezier(0.5, 0, 0.5, 1) 0.35s both; }
+/* Wiggle: dies down instead of repeating the same size. */
 @keyframes wiggle {
   0%, 100% { transform: rotate(0); }
-  25% { transform: rotate(-6deg); }
-  75% { transform: rotate(6deg); }
+  14% { transform: rotate(-8deg); }
+  32% { transform: rotate(7deg); }
+  50% { transform: rotate(-5deg); }
+  68% { transform: rotate(3deg); }
+  84% { transform: rotate(-1deg); }
 }
-.wiggle { animation: wiggle 0.35s ease-in-out 2; }
+.wiggle { animation: wiggle 0.6s var(--ease-out); }
 
 @media (prefers-reduced-motion: reduce) {
   .avatar-layer-in, .avatar-bg-in, .avatar-ring-in, .avatar-breathe,
@@ -574,12 +629,12 @@ html, body { overflow-x: clip; }
 @keyframes fx-orbit {
   to { transform: rotate(360deg); }
 }
-.fx-rise { animation-name: fx-rise; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+.fx-rise { animation-name: fx-rise; animation-timing-function: var(--ease-in-out); animation-iteration-count: infinite; }
 .fx-fall { animation-name: fx-fall; animation-timing-function: linear; animation-iteration-count: infinite; }
-.fx-twinkle { animation-name: fx-twinkle; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+.fx-twinkle { animation-name: fx-twinkle; animation-timing-function: var(--ease-breathe); animation-iteration-count: infinite; }
 .fx-flash { animation-name: fx-flash; animation-timing-function: linear; animation-iteration-count: infinite; }
 .fx-storm-flash { opacity: 0; animation: fx-storm-flash 3s linear infinite; }
-.fx-flicker { animation-name: fx-flicker; animation-duration: 0.7s; animation-timing-function: ease-in-out; animation-iteration-count: infinite; transform-origin: bottom center; }
+.fx-flicker { animation-name: fx-flicker; animation-duration: 0.7s; animation-timing-function: var(--ease-in-out); animation-iteration-count: infinite; transform-origin: bottom center; }
 .fx-orbit { animation: fx-orbit 9s linear infinite; }
 @media (prefers-reduced-motion: reduce) {
   /* Effects stand still: twinkles and flashes show as plain stars and bolts, moving particles are hidden. */
@@ -958,7 +1013,7 @@ html[data-splash="off"] .hy-splash {
   to { opacity: 0; transform: translateY(12px) scale(0.96); }
 }
 .toast { max-width: 100%; animation: toast-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
-.toast[data-leaving] { animation: toast-out 0.2s ease-in forwards; }
+.toast[data-leaving] { animation: toast-out 0.2s var(--ease-in) forwards; }
 
 /* Text reveal: a new line rises and comes into focus (news stories, a peeked phrase, Lola's line). */
 @keyframes text-reveal {
@@ -997,7 +1052,7 @@ html[data-splash="off"] .hy-splash {
   from { opacity: 1; transform: translateY(0); filter: blur(0); }
   to { opacity: 0; transform: translateY(-10px); filter: blur(5px); }
 }
-.input-dissolve { animation: input-dissolve 0.5s ease-out forwards; }
+.input-dissolve { animation: input-dissolve 0.5s var(--ease-out) forwards; }
 
 /*
  * "Learn more" arrow: on a link card with .more-link, the › / → nudges right. Hover only on devices that really
