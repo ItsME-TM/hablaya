@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabaseClient } from "@/lib/supabase/lazy";
 import { localDay } from "@/lib/progress";
@@ -32,6 +33,9 @@ export function FriendsClient({ code }: { code: string }) {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [looks, setLooks] = useState<Map<string, AvatarLook>>(() => new Map());
 
+  /** friend_id -> public profile id (migration 0015); before it the names just aren't links. */
+  const [players, setPlayers] = useState<Map<string, string>>(() => new Map());
+
   const load = useCallback(() => {
     supabaseClient().then((supabase) => {
       supabase
@@ -45,6 +49,10 @@ export function FriendsClient({ code }: { code: string }) {
           const rows = (data ?? []) as { friend_id: string; look: unknown }[];
           setLooks(new Map(rows.map((row) => [row.friend_id, normalizeLook(row.look)])));
         });
+      supabase.rpc("friend_players").then(({ data, error }) => {
+        if (error) return;
+        setPlayers(new Map(((data ?? []) as { friend_id: string; player_id: string }[]).map((row) => [row.friend_id, row.player_id])));
+      });
     });
   }, []);
   useEffect(load, [load]);
@@ -171,9 +179,16 @@ export function FriendsClient({ code }: { code: string }) {
                   </div>
                 </div>
 
-                <button onClick={() => remove(f)} className="mt-2 text-xs text-muted underline">
-                  Remove
-                </button>
+                <div className="mt-2 flex items-center justify-between">
+                  <button onClick={() => remove(f)} className="text-xs text-muted underline">
+                    Remove
+                  </button>
+                  {players.has(f.friend_id) && (
+                    <Link href={`/players/${players.get(f.friend_id)}`} className="text-sm font-semibold text-terra">
+                      See profile ›
+                    </Link>
+                  )}
+                </div>
               </li>
             );
           })}

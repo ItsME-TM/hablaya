@@ -10,6 +10,7 @@ import { XP, localDay } from "@/lib/progress";
 import { celebrateFinish, type FinishReply } from "@/lib/celebrate";
 import { sendOrQueue } from "@/lib/outbox";
 import { Lola } from "@/components/Lola";
+import { TapText } from "@/components/TapText";
 import { useFocusMode } from "@/lib/focusMode";
 
 /** Plays a story line by line (spoken), with comprehension questions in between. */
@@ -102,6 +103,7 @@ export function StoryPlayer({ story }: { story: Story }) {
       <h1 className="mt-3 text-lg font-semibold">
         {story.emoji} {story.title}
       </h1>
+      <p className="text-xs text-muted">Tap any word to see what it means.</p>
 
       <ol className="mt-4 grid gap-3">
         {story.lines.slice(0, shown).map((l, i) => {
@@ -113,11 +115,18 @@ export function StoryPlayer({ story }: { story: Story }) {
               ) : (
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-line text-sm font-bold">{l.speaker[0]}</span>
               )}
-              <button onClick={() => speak(l.es)} className="card flex-1 px-4 py-2.5 text-left">
-                <p className="text-xs font-semibold text-muted">{l.speaker}</p>
-                <p>{l.es} 🔊</p>
-                {showEn && <p className="mt-1 text-sm text-muted">{l.en}</p>}
-              </button>
+              <div className="card flex flex-1 items-start gap-2 py-2.5 pl-4 pr-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-muted">{l.speaker}</p>
+                  <p>
+                    <TapText text={l.es} />
+                  </p>
+                  {showEn && <p className="mt-1 text-sm text-muted">{l.en}</p>}
+                </div>
+                <button onClick={() => speak(l.es)} aria-label={`Hear ${l.speaker}'s line`} className="shrink-0 rounded-full p-2 text-xl leading-none">
+                  🔊
+                </button>
+              </div>
             </li>
           );
         })}

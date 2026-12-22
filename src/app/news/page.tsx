@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TapText } from "@/components/TapText";
 import { getClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -67,7 +68,7 @@ export default async function NewsPage() {
         ← Home
       </Link>
       <h1 className="mt-3 text-2xl font-bold">📰 Noticias</h1>
-      <p className="mt-1 text-muted">Three stories in simple Spanish, every morning and night.</p>
+      <p className="mt-1 text-muted">Three stories in simple Spanish, every morning and night. Tap any word to see what it means.</p>
 
       {error && <p className="mt-4 text-sm text-terra">The news isn&apos;t set up yet.</p>}
       {!error && batches.length === 0 && <p className="mt-4 text-sm text-muted">No news yet. The first one comes at 7 AM or 9 PM.</p>}
@@ -85,9 +86,11 @@ export default async function NewsPage() {
                 // The newest edition's stories rise in one after another; older editions just show.
                 <li key={item.position} className={bi === 0 ? "anim-text-reveal" : ""} style={bi === 0 ? { animationDelay: `${0.12 + i * 0.12}s` } : undefined}>
                   <p className="font-semibold">
-                    {item.position}. {item.title_es}
+                    {item.position}. <TapText text={item.title_es} />
                   </p>
-                  <p className="mt-1 text-sm">{item.summary_es}</p>
+                  <p className="mt-1 text-sm">
+                    <TapText text={item.summary_es} />
+                  </p>
                   {item.source && (
                     <p className="mt-1 text-xs text-muted">
                       {link ? (

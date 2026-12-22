@@ -16,6 +16,7 @@ const TABS = ALL_TABS.filter((t) => TALK_ENABLED || t.href !== "/talk");
 const SIDEBAR_EXTRA = [
   { href: "/method", label: "My method", icon: "🧠" },
   { href: "/leagues", label: "Leagues", icon: "🏆" },
+  { href: "/ranks", label: "Rank board", icon: "🏅" },
   { href: "/friends", label: "Friends", icon: "👯" },
   { href: "/shop", label: "Shop", icon: "💎" },
   { href: "/avatar", label: "Wardrobe", icon: "👗" },
