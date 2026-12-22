@@ -127,6 +127,9 @@ export default async function ProfilePage() {
         <div className="mt-3">
           <WeeklyXpChart weeks={weeklyXp(rows, today, CHART_WEEKS)} />
         </div>
+        <Link href="/report" className="mt-3 inline-block text-sm font-semibold text-terra">
+          Weekly report ›
+        </Link>
       </section>
 
       {code && (

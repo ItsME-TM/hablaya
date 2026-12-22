@@ -7,8 +7,8 @@ import { QUESTS, questProgress, questsFor, wordOfTheDay } from "../src/lib/daily
 import { TALK_ENABLED } from "../src/lib/features.ts";
 import { BADGES } from "../src/lib/badges.ts";
 
-test("stories: 15, unique ids, every level 1-6 covered, sorted easiest first", () => {
-  assert.equal(STORIES.length, 15);
+test("stories: 30, unique ids, every level 1-6 covered, sorted easiest first", () => {
+  assert.equal(STORIES.length, 30);
   assert.equal(new Set(STORIES.map((s) => s.id)).size, STORIES.length);
   for (let l = 1; l <= 6; l++) assert.ok(STORIES.some((s) => s.level === l), `no level ${l} story`);
   const levels = STORIES.map((s) => s.level ?? 1);

@@ -20,6 +20,8 @@ import { JUMP_MAX_MISSES, jumpPlan, jumpQuestionCount } from "@/lib/jump";
 const KINDS = ["lesson", "review", "story", "placement", "game", "jump"] as const;
 /** Finishing the same kind of activity again within this window earns nothing (stops XP farming). */
 const COOLDOWN_SECONDS = 45;
+/** Sessions finished offline longer ago than this count as finished now. */
+const MAX_OFFLINE_MS = 7 * 864e5;
 
 /**
  * Called when a lesson, review, story, placement test or game is finished: bonus XP, crowns, hearts, badges,
@@ -41,6 +43,9 @@ export async function POST(req: Request) {
   const clientScores = Array.isArray(body.scores) ? body.scores.map((s) => int(s, 0, 100, 0)).slice(0, 200) : [];
 
   const now = Date.now();
+  // Finished offline and sent now (outbox.ts): the cooldown compares when sessions really ended, not when they arrive.
+  const queuedAt = typeof body.queuedAt === "number" && body.queuedAt > now - MAX_OFFLINE_MS && body.queuedAt < now ? body.queuedAt : null;
+  const endedAt = queuedAt ?? now;
   // The wallet is read up front, alongside the cooldown check: a running boost doubles this bonus inside
   // record_activity, so the reply needs it to show the real XP. (Before migration 0004 the read just fails.)
   const [{ count: recentSessions }, { data: walletBefore }] = await Promise.all([
@@ -48,10 +53,14 @@ export async function POST(req: Request) {
       .from("sessions")
       .select("*", { count: "exact", head: true })
       .eq("kind", kind)
-      .gte("started_at", new Date(now - COOLDOWN_SECONDS * 1000).toISOString()),
+      .gte("started_at", new Date(endedAt - COOLDOWN_SECONDS * 1000).toISOString())
+      .lte("started_at", new Date(endedAt + COOLDOWN_SECONDS * 1000).toISOString()),
     supabase.from("wallets").select("xp_boost_until").maybeSingle(),
   ]);
-  if ((recentSessions ?? 0) > 0) return NextResponse.json({ error: "Already counted. Take a breath." }, { status: 429 });
+  if ((recentSessions ?? 0) > 0) {
+    // A queued one would hit the same cooldown every time it is retried, so it gets a final "no" (409).
+    return NextResponse.json({ error: "Already counted. Take a breath." }, { status: queuedAt ? 409 : 429 });
+  }
 
   // Answers saved during this session (with a little slack for slow saves). Game answers (mode "game")
   // don't count: games aren't checked, so they mustn't unlock lesson crowns, placement or review rewards.
@@ -142,7 +151,7 @@ export async function POST(req: Request) {
 
   const [froze] = await Promise.all([
     recordActivity(supabase, day, xp, seconds, kind === "lesson" ? 1 : 0),
-    supabase.from("sessions").insert({ user_id: user.id, kind, seconds }),
+    supabase.from("sessions").insert({ user_id: user.id, kind, seconds, started_at: new Date(endedAt).toISOString() }),
   ]);
   // After record_activity, so a boost started by this finish doesn't double its own bonus.
   const wallet = gems > 0 || boostMinutes > 0 ? await rewardWallet(supabase, gems, boostMinutes) : null;

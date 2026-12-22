@@ -204,7 +204,7 @@ function ProgressBar({ done, total }: { done: number; total: number }) {
 function PathUnit({ title, color, nodes, guide, jumpTo }: { title: string; color: string; nodes: Node[]; guide?: number; jumpTo?: number }) {
   return (
     <section className="mt-6">
-      <div className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 font-bold text-white" style={{ background: color }}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl px-4 py-3 font-bold text-white" style={{ background: color }}>
         <span>{title}</span>
         <span className="flex shrink-0 gap-2">
           {jumpTo ? (

@@ -15,6 +15,11 @@ import { DictationGame } from "./DictationGame";
 import { VerbGame } from "./VerbGame";
 import { GenderGame } from "./GenderGame";
 import { SoundGame } from "./SoundGame";
+import { QuestGame } from "./QuestGame";
+import { EchoGame } from "./EchoGame";
+import { CrosswordGame } from "./CrosswordGame";
+import { ECHO_LADDERS } from "@/data/echo";
+import { QUEST_SCENES } from "@/data/quests";
 import { genderDeck } from "@/lib/gender";
 import { SOUND_SETS } from "@/lib/soundPairs";
 import { VERBS } from "@/lib/verbs";
@@ -56,6 +61,14 @@ export function GameClient({ id, pool }: { id: GameId; pool: GameItem[] }) {
             return <GenderGame pool={pool} api={api} />;
           case "sounds":
             return <SoundGame api={api} />;
+          case "quest":
+            return <QuestGame api={api} />;
+          case "echo":
+            return <EchoGame api={api} />;
+          case "crossword":
+            return <CrosswordGame pool={pool} api={api} />;
+          case "duel":
+            return null; // DuelClient runs duels
         }
       }}
     </GameShell>
@@ -67,5 +80,7 @@ function gameCount(id: GameId, pool: GameItem[]): { wordCount: number; countLabe
   if (id === "verbs") return { wordCount: VERBS.length, countLabel: "verbs" };
   if (id === "gender") return { wordCount: genderDeck(pool).length, countLabel: "nouns" };
   if (id === "sounds") return { wordCount: SOUND_SETS.length, countLabel: "sound pairs" };
+  if (id === "quest") return { wordCount: QUEST_SCENES.length, countLabel: "scenes" };
+  if (id === "echo") return { wordCount: ECHO_LADDERS.length, countLabel: "sentences" };
   return { wordCount: pool.length, countLabel: "phrases" };
 }

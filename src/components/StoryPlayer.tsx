@@ -63,7 +63,7 @@ export function StoryPlayer({ story }: { story: Story }) {
     }).then(({ status, data }) => {
       if (status === "sent" && typeof data?.xp === "number") setXp(data.xp);
       if (status === "sent") celebrateFinish(data);
-      router.refresh();
+      if (status === "sent") router.refresh(); // offline it would reload the page and lose this screen
     });
   }
 

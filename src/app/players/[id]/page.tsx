@@ -80,7 +80,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
       </section>
       {player.is_me && (
         <p className="mt-3 rounded-2xl bg-sky/10 px-4 py-2.5 text-sm">
-          This is how others see you.{" "}
+          {player.hidden ? "Your profile is hidden: only your friends can see this page." : "This is how others see you."}{" "}
           <Link href="/avatar" className="font-semibold text-terra">
             Change your look ›
           </Link>

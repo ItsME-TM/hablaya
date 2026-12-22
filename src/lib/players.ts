@@ -33,6 +33,8 @@ export type PublicProfile = {
   name: string;
   is_me: boolean;
   is_friend: boolean;
+  /** Hides from the rank board; only friends can open the page (missing before migration 0016). */
+  hidden?: boolean;
   /** "YYYY-MM" */
   joined: string;
   xp: number;

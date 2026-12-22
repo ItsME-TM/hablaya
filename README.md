@@ -62,7 +62,7 @@ npm install
 
 ### 2. Set up Supabase
 1. Create a free project at https://supabase.com.
-2. Open **SQL Editor** and run these twelve files **in order** (paste each file's contents, then click **Run**):
+2. Open **SQL Editor** and run these thirteen files **in order** (paste each file's contents, then click **Run**):
    | File | What it adds |
    |---|---|
    | `supabase/migrations/0001_init.sql` | Tables for words, attempts, lessons, conversations; security rules; auto-created profiles |
@@ -77,8 +77,9 @@ npm install
    | `supabase/migrations/0010_hero_gear.sql` | The 3D hero is the avatar: refunds every paid 2D piece (face, hair, outfit, hat...), removes the 2D slots, adds hand gear, colour themes and hat / cape switches. Needs 0009 first. |
    | `supabase/migrations/0011_more_heroes_creatures.sql` | Expands the 3D wardrobe: adds Skeleton Rogue / Squire, Mecha Bot, Phoenix, Griffin, Kitsune, Unicorn, Spirit Stag, Crimson Dragon, Dino Rex, Red Fox, back wings/packs (`back` slot), extra hand gear, and more colour themes. Needs 0010 first. |
    | `supabase/migrations/0015_public_profiles.sql` | Rank board of every learner and a public profile page for each (models, purchases, badges). Shows game details only, never emails. Needs 0011 first (0012 to 0014 are optional, see below). |
+   | `supabase/migrations/0016_hide_profile_and_duels.sql` | Lets a learner hide their profile from the rank board and other players, and adds friend duels. Needs 0015 first. |
 
-   All twelve are safe to run again if you're not sure whether you already did.
+   All thirteen are safe to run again if you're not sure whether you already did.
 3. **Authentication → URL Configuration**
    - **Site URL:** `http://localhost:3000` (change it to your Vercel URL later)
    - **Redirect URLs:** add `http://localhost:3000/auth/callback` (and later `https://YOUR-APP.vercel.app/auth/callback`)

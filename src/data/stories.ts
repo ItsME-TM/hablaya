@@ -1,6 +1,7 @@
 /** Short listening/reading stories with comprehension questions between lines. */
 
 import { MORE_STORIES } from "./storiesMore.ts";
+import { NEW_STORIES } from "./storiesNew.ts";
 
 export type StoryLine = { speaker: string; es: string; en: string };
 export type StoryQuestion = { afterLine: number; prompt: string; options: string[]; answer: number };
@@ -65,6 +66,6 @@ const STARTER_STORIES: Story[] = [
 ];
 
 /** Every story, easiest first. Ids are saved in progress ("story:<id>"), so never rename one. */
-export const STORIES: Story[] = [...STARTER_STORIES, ...MORE_STORIES]
+export const STORIES: Story[] = [...STARTER_STORIES, ...MORE_STORIES, ...NEW_STORIES]
   .map((st) => ({ ...st, level: st.level ?? 1 }))
   .sort((a, b) => a.level - b.level);
