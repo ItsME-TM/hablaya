@@ -2,9 +2,11 @@
 // v3: page-data requests (RSC) are left to the browser, and page loads give up on a slow network after
 // a few seconds, so a hung request can never freeze in-app navigation.
 // v5: updated 3D dragon, new creatures, gear, and Draco WASM decoder cached for fast loads.
-const CACHE = "hablaya-v8"; // v8: lighter dragon, griffin, kitsune and phoenix (same file names)
-/** At most this many lesson pages are kept per request from the Learn page. */
-const MAX_PRECACHE_PAGES = 10;
+const CACHE = "hablaya-v9"; // Review and game pages kept for offline use
+/** At most this many pages are kept per request (Learn asks for the next lessons, Games for every game and Review). */
+const MAX_PRECACHE_PAGES = 40;
+/** Only pages that are the same for every learner may be kept ahead of a visit. */
+const PRECACHE_PAGES = /^\/(learn\/[^/]+|games(\/[a-z]+)?|review(\/mistakes)?)$/;
 const SHELL = ["/", "/learn", "/review", "/manifest.webmanifest", "/icons/icon-192.png"];
 const NETWORK_TIMEOUT_MS = 4000;
 
@@ -92,22 +94,31 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-/* ---------- Offline lessons (Learn page → OfflineLessons.tsx) ---------- */
+/* ---------- Offline lessons, Review and games (OfflineLessons.tsx) ---------- */
 
 self.addEventListener("message", (event) => {
   const data = event.data;
   if (data && data.type === "precache-pages" && Array.isArray(data.urls)) event.waitUntil(precachePages(data.urls));
+  if (data && data.type === "clear-pages") event.waitUntil(clearPages());
 });
 
-/** Keeps lesson pages and the scripts / styles they load, so they open with no signal. */
+/** Signing out: drop every kept page (Home and others show the learner's own numbers), keep scripts and pictures. */
+async function clearPages() {
+  const cache = await caches.open(CACHE);
+  const requests = await cache.keys();
+  const pages = requests.filter((req) => !/\.[a-z0-9]+$/i.test(new URL(req.url).pathname));
+  await Promise.all(pages.map((req) => cache.delete(req)));
+}
+
+/** Keeps pages and the scripts / styles they load, so they open with no signal. */
 async function precachePages(urls) {
   const cache = await caches.open(CACHE);
-  const pages = urls.filter((url) => typeof url === "string" && url.startsWith("/learn/")).slice(0, MAX_PRECACHE_PAGES);
+  const pages = urls.filter((url) => typeof url === "string" && PRECACHE_PAGES.test(url)).slice(0, MAX_PRECACHE_PAGES);
   for (const url of pages) {
     try {
       if (await cache.match(url)) continue; // already kept; visiting it online refreshes it (network first)
       const res = await fetch(url, { credentials: "same-origin" });
-      if (!res.ok) continue;
+      if (!res.ok || res.redirected) continue; // redirected = signed out: that would be the login page
       const html = await res.clone().text();
       await cache.put(url, res);
       const assets = [...new Set(html.match(/\/_next\/static\/[^"'\s)]+\.(?:js|css)/g) || [])];

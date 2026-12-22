@@ -15,7 +15,7 @@ export default async function FriendsPage() {
         ← Home
       </Link>
       <h1 className="mt-2 text-2xl font-bold">Friends</h1>
-      <p className="text-sm text-muted">Practise together: streaks side by side and a weekly friend quest.</p>
+      <p className="text-sm text-muted">Practise together: streaks side by side, a weekly friend quest and 60-second duels.</p>
 
       {error || typeof code !== "string" ? (
         <p className="card mt-4 p-4 text-sm text-muted">

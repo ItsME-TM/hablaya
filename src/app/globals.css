@@ -75,6 +75,10 @@
   --color-chart: #29a67b;
 }
 
+/* Text size from Settings (lib/textSize.ts). Sizes are in rem, so everything grows with it. */
+:root[data-text="large"] { font-size: 112.5%; }
+:root[data-text="largest"] { font-size: 125%; }
+
 html,
 body {
   background: var(--color-paper);
@@ -195,6 +199,8 @@ body {
  */
 @layer base {
   :where(:has(> .haptic-hit)) { position: relative; }
+  /* A text box may shrink below its default width: without this it pushes its row off a narrow screen. */
+  :where(input) { min-width: 0; }
 }
 .haptic-hit {
   position: absolute;

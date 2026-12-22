@@ -220,8 +220,9 @@ export function Drill({
         // Streak / daily goal / level up / badges / mastered lesson: full-screen celebrations after the finish screen.
         celebrateFinish(data, startCrowns);
       }
-      // Home and Learn are in the client cache; refresh them so they show the new progress.
-      router.refresh();
+      // Home and Learn are in the client cache; refresh them so they show the new progress. (Offline, a refresh would
+      // reload the whole page and lose this screen.)
+      if (status === "sent") router.refresh();
     })();
     // Run once when the drill ends.
     // eslint-disable-next-line react-hooks/exhaustive-deps

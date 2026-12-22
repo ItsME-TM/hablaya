@@ -86,7 +86,7 @@ export default async function RanksPage({ searchParams }: { searchParams: Promis
           )}
 
           <Link href="/settings" className="mt-4 inline-block text-xs text-sky">
-            Change the name others see ›
+            Change your name or hide your profile ›
           </Link>
         </>
       )}

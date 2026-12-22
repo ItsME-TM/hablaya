@@ -1,7 +1,7 @@
 import type { Story } from "./stories.ts";
 
-/** Compact form: lines as [speaker, Spanish, English], questions as [after line, prompt, options, answer index]. */
-function S(
+/** Compact form (also used by storiesNew.ts): lines as [speaker, Spanish, English], questions as [after line, prompt, options, answer index]. */
+export function S(
   id: string,
   title: string,
   emoji: string,

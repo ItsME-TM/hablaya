@@ -67,7 +67,7 @@ export default async function Home() {
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-sm text-muted">¡Hola! · Level {lvl.level}</p>
-          <h1 className="text-xl font-bold leading-tight sm:text-2xl">Vamos a hablar</h1>
+          <h1 className="text-[min(1.25rem,5.2vw)] font-bold leading-tight sm:text-2xl">Vamos a hablar</h1>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <StreakSheet
@@ -167,7 +167,7 @@ export default async function Home() {
           {week.map((d) => (
             <li key={d.day} className="flex flex-col items-center gap-1">
               <span
-                className={`flex h-9 w-9 items-center justify-center rounded-full text-base ${
+                className={`flex size-[min(2.25rem,10vw)] items-center justify-center rounded-full text-base ${
                   d.state === "active" ? "bg-saffron/30" : d.state === "frozen" ? "bg-sky/20" : "bg-line"
                 } ${d.isToday ? "ring-2 ring-terra" : ""}`}
               >
@@ -233,12 +233,25 @@ export default async function Home() {
           </p>
           <p className="text-xs text-muted">Due to review</p>
         </Link>
-        <div className="card p-3 text-center">
+        <Link href="/report" className="more-link card p-3 text-center">
           <p className="text-2xl font-bold">
             <CountUp value={weekMinutes} />
           </p>
-          <p className="text-xs text-muted">Minutes this week</p>
-        </div>
+          <p className="text-xs text-muted">
+            Minutes this week <span className="more-arrow">›</span>
+          </p>
+        </Link>
+      </section>
+
+      <section className="mt-4">
+        <Link href="/report" className="more-link card flex items-center gap-3 p-4">
+          <span className="text-3xl">📊</span>
+          <div className="flex-1">
+            <p className="font-semibold">Weekly report</p>
+            <p className="text-sm text-muted">Your progress, weakest words and what to practise next</p>
+          </div>
+          <span className="more-arrow text-muted">›</span>
+        </Link>
       </section>
 
       <section className="mt-4 grid gap-3 md:grid-cols-2">

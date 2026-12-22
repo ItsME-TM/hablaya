@@ -40,13 +40,20 @@ async function post(url: string, body: unknown) {
   });
 }
 
-/** Sends now if possible; otherwise queues it. Resolves with the outcome and, when sent, the JSON reply. */
-export async function sendOrQueue<T = unknown>(url: string, body: unknown): Promise<{ status: SendStatus; data: T | null }> {
+/**
+ * Sends now if possible; otherwise queues it. `keepRateLimited: false` drops a request the server refuses as too soon
+ * (429) instead of queueing it. Resolves with the outcome and, when sent, the JSON reply.
+ */
+export async function sendOrQueue<T = unknown>(
+  url: string,
+  body: unknown,
+  { keepRateLimited = true }: { keepRateLimited?: boolean } = {},
+): Promise<{ status: SendStatus; data: T | null }> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await post(url, body);
       if (res.ok) return { status: "sent", data: (await res.json().catch(() => null)) as T | null };
-      if (!retryable(res.status)) return { status: "rejected", data: (await res.json().catch(() => null)) as T | null };
+      if (!retryable(res.status) || (res.status === 429 && !keepRateLimited)) return { status: "rejected", data: (await res.json().catch(() => null)) as T | null };
     } catch {
       // network error: fall through to retry / queue
     }
@@ -65,7 +72,8 @@ export function flushOutbox(): Promise<void> {
     let items = read();
     while (items.length) {
       try {
-        const res = await post(items[0].url, items[0].body);
+        // queuedAt = when it really happened, so api/progress can tell separate offline sessions apart.
+        const res = await post(items[0].url, { ...(items[0].body as object), queuedAt: items[0].ts });
         if (!res.ok && retryable(res.status)) break;
       } catch {
         break;
@@ -80,6 +88,14 @@ export function flushOutbox(): Promise<void> {
 }
 
 export const pendingCount = () => read().length;
+
+/** Phrases answered on this device whose answers haven't been sent yet. */
+export function unsentAnswers(): Set<string> {
+  const terms = read()
+    .filter((item) => item.url === "/api/attempts")
+    .map((item) => (item.body as { term?: unknown }).term);
+  return new Set(terms.filter((term): term is string => typeof term === "string"));
+}
 
 /** Flushes now and whenever the connection comes back. Returns a cleanup function. */
 export function startOutboxSync(): () => void {

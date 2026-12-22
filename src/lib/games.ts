@@ -22,7 +22,12 @@ export type GameId =
   | "dictation"
   | "verbs"
   | "gender"
-  | "sounds";
+  | "sounds"
+  | "quest"
+  | "echo"
+  | "crossword"
+  /** Started from Friends, so not in GAMES (see duel.ts). */
+  | "duel";
 export type GameInfo = {
   id: GameId;
   emoji: string;
@@ -205,6 +210,39 @@ export const GAMES: GameInfo[] = [
     howTo: "Lola says one word of a pair. Tap the one you heard. Replay as often as you like (more than twice = fewer points). After a miss, hear both side by side. 12 sounds per game.",
     keys: "1–4 to answer · Space to replay",
   },
+  {
+    id: "quest",
+    emoji: "🗨️",
+    title: "Conversation Quest",
+    blurb: "Order breakfast, catch a taxi, see a doctor. Pick the replies that get you through.",
+    skill: "Conversation",
+    color: "var(--color-olive)",
+    seconds: null,
+    howTo: "Pick a scene. Someone talks to you: tap the reply that fits. Pick a wrong one and you get a hint, then try again for fewer points. Tap EN to see the English.",
+    keys: "1–3 to reply",
+  },
+  {
+    id: "echo",
+    emoji: "🦜",
+    title: "Echo",
+    blurb: "Repeat after Lola. The sentence grows every time you get it right.",
+    skill: "Speaking",
+    color: "var(--color-sky)",
+    seconds: null,
+    howTo: "Lola says a few words. Say them back (or type them). Get it right and the sentence grows. Longer sentences score more, and showing the words scores less. 3 sentences, 3 lives.",
+    keys: "Enter to check",
+  },
+  {
+    id: "crossword",
+    emoji: "✏️",
+    title: "Mini Crossword",
+    blurb: "A small crossword from your own words: English clues, Spanish answers.",
+    skill: "Spelling",
+    color: "var(--color-saffron)",
+    seconds: null,
+    howTo: "Tap a clue or a square, then type the Spanish word, without el or la. Accents are filled in for you, but ñ is its own letter. Stuck? 💡 gives you a letter for fewer points.",
+    keys: "Type letters · Backspace to delete",
+  },
 ];
 
 /** The games' skill tags, in the order they first appear (for the hub's filter). */
@@ -341,7 +379,7 @@ export function lessonPhraseCount(doneSlugs: Iterable<string>): number {
 export type GameAnswer = { es: string; ok: boolean; helped?: boolean };
 
 /** Games where the learner produces the Spanish (recall); the others only ask them to recognise it. */
-const RECALL_GAMES: readonly GameId[] = ["scramble", "speak", "pinata"];
+const RECALL_GAMES: readonly GameId[] = ["scramble", "speak", "pinata", "crossword"];
 /** Games whose answers update word memory (Memory Match and Pair Pop pairs can be found by elimination). */
 export const MEMORY_GAMES: readonly GameId[] = [
   "rush",
@@ -354,6 +392,7 @@ export const MEMORY_GAMES: readonly GameId[] = [
   "gap",
   "builder",
   "dictation",
+  "crossword",
 ];
 /** Score saved for a phrase missed in a game: below a pass, so it comes back in Review soon. */
 export const GAME_MISS_SCORE = 40;

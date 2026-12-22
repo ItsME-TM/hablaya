@@ -58,7 +58,7 @@ export function AppHealth() {
     let hiddenAt = 0;
     const onVisibility = () => {
       if (document.visibilityState === "hidden") hiddenAt = Date.now();
-      else if (hiddenAt && Date.now() - hiddenAt > STALE_AFTER_MS) router.refresh();
+      else if (hiddenAt && navigator.onLine && Date.now() - hiddenAt > STALE_AFTER_MS) router.refresh();
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);

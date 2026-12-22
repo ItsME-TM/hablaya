@@ -40,7 +40,7 @@ function seed(day: string): number {
 }
 
 /** Small seeded random number generator (mulberry32). */
-function rng(s: number) {
+export function seededRandom(s: number) {
   return () => {
     s = (s + 0x6d2b79f5) | 0;
     let t = Math.imul(s ^ (s >>> 15), 1 | s);
@@ -51,7 +51,7 @@ function rng(s: number) {
 
 /** Today's 3 quests: one "earn XP" quest plus two others, each about something different. */
 export function questsFor(day: string): Quest[] {
-  const rand = rng(seed(day));
+  const rand = seededRandom(seed(day));
   const xp = ACTIVE_QUESTS.filter((q) => q.stat === "xp");
   const picked: Quest[] = [xp[Math.floor(rand() * xp.length)]];
   const rest = ACTIVE_QUESTS.filter((q) => q.stat !== "xp");

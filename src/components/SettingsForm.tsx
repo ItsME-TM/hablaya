@@ -3,14 +3,16 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseClient } from "@/lib/supabase/lazy";
 import { getPrefs, savePrefs, speak, useSpanishVoices } from "@/lib/speech";
+import { clearDeviceCopies } from "@/lib/practiceStore";
 import { DAILY_GOALS } from "@/lib/progress";
 import { haptic, hapticsEnabled, hapticsSupported, setHapticsEnabled } from "@/lib/haptics";
 import { Lola } from "@/components/Lola";
 import { THEME_CHOICES, getTheme, setTheme, type ThemeChoice } from "@/lib/theme";
+import { TEXT_SIZES, getTextSize, setTextSize, type TextSize } from "@/lib/textSize";
 import { ReminderSettings } from "@/components/ReminderSettings";
 import { Toast } from "@/components/Motion";
 
-type Settings = { daily_goal_xp: number; spanish_variety: string; voice_rate: number; sass: string; display_name: string };
+type Settings = { daily_goal_xp: number; spanish_variety: string; voice_rate: number; sass: string; display_name: string; /** Null before migration 0016: the choice isn't shown. */ hidden: boolean | null };
 
 /** Longest name shown to others. */
 const MAX_NAME_LENGTH = 24;
@@ -46,6 +48,10 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   /** Light / dark choice, saved on this device only. Null until read after mount. */
   const [theme, setThemeChoice] = useState<ThemeChoice | null>(null);
   useEffect(() => setThemeChoice(getTheme()), []);
+
+  /** Text size, saved on this device only. Null until read after mount. */
+  const [textSize, setTextChoice] = useState<TextSize | null>(null);
+  useEffect(() => setTextChoice(getTextSize()), []);
 
   function chooseTheme(choice: ThemeChoice) {
     setTheme(choice);
@@ -83,13 +89,14 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   }
 
   async function signOut() {
+    clearDeviceCopies();
     await (await supabaseClient()).auth.signOut();
     router.push("/login");
     router.refresh();
   }
 
   return (
-    <div className="mt-5 grid gap-5">
+    <div className="mt-5 grid grid-cols-1 gap-5">
       <Group title="Daily goal">
         <div className="grid grid-cols-2 gap-2">
           {DAILY_GOALS.map((g) => (
@@ -182,6 +189,24 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         <p className="mt-1 text-xs text-muted">Saved on this device.</p>
       </Group>
 
+      <Group title="Text size">
+        <div className="flex flex-wrap gap-2">
+          {TEXT_SIZES.map((size) => (
+            <Chip
+              key={size.value}
+              active={textSize === size.value}
+              onClick={() => {
+                setTextSize(size.value);
+                setTextChoice(size.value);
+              }}
+            >
+              {size.label}
+            </Chip>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-muted">Saved on this device. You can also pinch any page to zoom in.</p>
+      </Group>
+
       <Group title="Practice reminder">
         <ReminderSettings />
       </Group>
@@ -206,6 +231,22 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         </form>
         <p className="mt-1 text-xs text-muted">Every learner sees this name on the rank board and on your public profile, with your XP, streak, badges, models and purchases. Your email is never shown.</p>
       </Group>
+
+      {s.hidden !== null && (
+        <Group title="Public profile">
+          <div className="flex flex-wrap gap-2">
+            <Chip active={!s.hidden} onClick={() => update({ hidden: false })}>
+              👀 Everyone
+            </Chip>
+            <Chip active={s.hidden} onClick={() => update({ hidden: true })}>
+              🙈 Hide me
+            </Chip>
+          </div>
+          <p className="mt-2 text-xs text-muted">
+            Hidden: you&apos;re not on the rank board and only friends can open your profile. Your weekly league still shows your name.
+          </p>
+        </Group>
+      )}
 
       <Group title="Profe Lola's attitude">
         <div className="flex items-center gap-3">

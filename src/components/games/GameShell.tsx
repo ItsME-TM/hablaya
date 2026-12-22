@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { FinishLink } from "@/components/FinishLink";
 import { MEMORY_GAMES, comboMultiplier, type GameAnswer, type GameInfo, type GameItem } from "@/lib/games";
 import { sendOrQueue } from "@/lib/outbox";
-import { localDay } from "@/lib/progress";
+import { XP, localDay } from "@/lib/progress";
 import { sfx } from "@/lib/sfx";
 import { haptic } from "@/lib/haptics";
-import { celebrateFinish } from "@/lib/celebrate";
+import { celebrateFinish, type FinishReply } from "@/lib/celebrate";
 import { useFocusMode } from "@/lib/focusMode";
 import { Lola } from "@/components/Lola";
 
@@ -55,11 +55,21 @@ export function GameShell({
   game,
   wordCount,
   countLabel = "phrases",
+  exit = { href: "/games", label: "All games" },
+  onFinish,
+  results,
   children,
 }: {
   game: GameInfo;
-  wordCount: number;
+  /** Left out when there is nothing to count (a duel). */
+  wordCount?: number;
   countLabel?: string;
+  /** Where the back and exit links go. */
+  exit?: { href: string; label: string };
+  /** Called with the final score when a run ends. */
+  onFinish?: (score: number) => void;
+  /** For a game played only once (a duel): shown on the results screen instead of the best score and "Play again". */
+  results?: ReactNode;
   children: (api: GameApi) => ReactNode;
 }) {
   const [phase, setPhase] = useState<"ready" | "playing" | "over">("ready");
@@ -78,6 +88,7 @@ export function GameShell({
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
   const phaseRef = useRef<"ready" | "playing" | "over">("ready");
+  const playOnce = results !== undefined;
   const router = useRouter();
   /** The finish save in flight, so leaving waits for it and shows up-to-date pages. */
   const finishSaved = useRef<Promise<unknown> | null>(null);
@@ -118,28 +129,31 @@ export function GameShell({
           ? sendOrQueue("/api/game-answers", { game: game.id, answers: played })
           : Promise.resolve();
       // A finished game counts as practice for the day: +XP and streak.
-      const progressSaved = fetch("/api/progress", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const progressSaved = sendOrQueue<FinishReply & { xp?: number }>(
+        "/api/progress",
+        {
           kind: "game",
           slug: game.id,
           seconds: Math.round((Date.now() - startedAt.current) / 1000),
           day: localDay(),
           hour: new Date().getHours(),
-        }),
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          setXp(typeof d?.xp === "number" ? d.xp : 0);
-          celebrateFinish(d, null, 1800); // after the results screen has had its moment
-        })
-        .catch(() => setXp(0));
-      // Home (XP, streak, quests) and Review are in the client cache: refresh once both saves are done.
-      finishSaved.current = Promise.allSettled([progressSaved, memorySaved]).then(() => router.refresh());
+        },
+        { keepRateLimited: false }, // two games within the cooldown: the second one just earns nothing
+      ).then(({ status, data }) => {
+        // Offline: the bonus is queued, so show what it will be.
+        setXp(status === "queued" ? XP.gameBonus : (status === "sent" && data?.xp) || 0);
+        if (status === "sent") celebrateFinish(data, null, 1800); // after the results screen has had its moment
+        return status;
+      });
+      onFinish?.(final);
+      // Home (XP, streak, quests) is in the client cache: refresh once both saves are done. Not offline: a refresh
+      // would then reload the whole page and lose the results.
+      finishSaved.current = Promise.all([progressSaved, memorySaved]).then(([status]) => {
+        if (status !== "queued") router.refresh();
+      });
     }
     setPhase("over");
-  }, [game.id, game.seconds, router]);
+  }, [game.id, game.seconds, router, onFinish]);
 
   function start() {
     answers.current = [];
@@ -200,7 +214,7 @@ export function GameShell({
 
   // Enter / Space starts (or restarts) the game on desktop, unless a link, button or field has the key.
   useEffect(() => {
-    if (phase === "playing") return;
+    if (phase === "playing" || (phase === "over" && playOnce)) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as Element | null)?.closest?.(OWN_KEYS_SELECTOR)) return;
       if (e.key === "Enter" || e.key === " ") {
@@ -212,13 +226,13 @@ export function GameShell({
     return () => window.removeEventListener("keydown", onKey);
     // start() only reads refs and setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
+  }, [phase, playOnce]);
 
   if (phase === "ready") {
     return (
       <div className="anim-pop">
-        <Link href="/games" className="text-sm text-muted">
-          ← All games
+        <Link href={exit.href} className="text-sm text-muted">
+          ← {exit.label}
         </Link>
         <section className="card mt-4 overflow-hidden">
           <div className="flex items-center gap-4 p-6 text-white" style={{ background: game.color }}>
@@ -233,14 +247,16 @@ export function GameShell({
             <p className="mt-3 hidden text-sm text-muted md:block">⌨️ {game.keys} · Enter to start</p>
             <div className="mt-5 flex items-center justify-between gap-3">
               <p className="text-sm text-muted">
-                {best > 0 ? (
+                {playOnce ? (
+                  "One try each"
+                ) : best > 0 ? (
                   <>
                     🏆 Best: <span className="font-bold text-ink">{best}</span>
                   </>
                 ) : (
                   "No best score yet"
                 )}
-                <span className="ml-2">· {wordCount} {countLabel}</span>
+                {wordCount !== undefined && <span className="ml-2">· {wordCount} {countLabel}</span>}
               </p>
               <button onClick={start} className="btn-3d rounded-full bg-terra px-8 py-3 text-lg font-bold text-white">
                 Play
@@ -261,7 +277,9 @@ export function GameShell({
           {game.emoji} {game.title}
         </p>
         <p className="mt-1 text-5xl font-bold">{score}</p>
-        {newBest ? (
+        {results ? (
+          results
+        ) : newBest ? (
           <p className="anim-pop mt-2 inline-block rounded-full bg-saffron/30 px-4 py-1 font-bold">🏆 New best score!</p>
         ) : (
           <p className="mt-2 text-sm text-muted">Best: {best}</p>
@@ -282,17 +300,19 @@ export function GameShell({
         </ul>
         <div className="mt-6 flex justify-center gap-3">
           <FinishLink
-            href="/games"
+            href={exit.href}
             waitFor={() => finishSaved.current}
             className="btn-3d rounded-full border border-line bg-card px-5 py-2.5 font-semibold"
           >
-            All games
+            {exit.label}
           </FinishLink>
-          <button onClick={start} className="btn-3d rounded-full bg-terra px-6 py-2.5 font-semibold text-white">
-            Play again
-          </button>
+          {!results && (
+            <button onClick={start} className="btn-3d rounded-full bg-terra px-6 py-2.5 font-semibold text-white">
+              Play again
+            </button>
+          )}
         </div>
-        <p className="mt-3 hidden text-xs text-muted md:block">Enter to play again</p>
+        {!results && <p className="mt-3 hidden text-xs text-muted md:block">Enter to play again</p>}
       </div>
     );
   }

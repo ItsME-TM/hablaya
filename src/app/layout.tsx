@@ -7,6 +7,7 @@ import { HapticTaps } from "@/components/HapticTaps";
 import { Celebrations } from "@/components/Celebrations";
 import { AppHealth } from "@/components/AppHealth";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { TEXT_SIZE_INIT_SCRIPT } from "@/lib/textSize";
 import { SplashScreen } from "@/components/SplashScreen";
 import { SPLASH_HEAD_SCRIPT } from "@/lib/splash";
 import { appleStartupImages } from "@/lib/splashDevices";
@@ -28,17 +29,17 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   viewportFit: "cover",
   themeColor: "#e2604f",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // suppressHydrationWarning: the head scripts may set data-theme / data-splash on <html> before React loads.
+    // suppressHydrationWarning: the head scripts may set data-theme / data-text / data-splash on <html> before React loads.
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: TEXT_SIZE_INIT_SCRIPT }} />
         {/* Decides before the first paint whether the launch intro plays (once per app launch). */}
         <script dangerouslySetInnerHTML={{ __html: SPLASH_HEAD_SCRIPT }} />
         {/* Next.js only emits "mobile-web-app-capable"; iOS still needs the Apple tag for launch images. */}

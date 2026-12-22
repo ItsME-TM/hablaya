@@ -9,6 +9,7 @@ import { callRewardRpc } from "@/lib/rewardRpc";
 import { celebrateNow } from "@/lib/celebrate";
 import { sfx } from "@/lib/sfx";
 import { CopyCode } from "@/components/CopyCode";
+import { DuelsCard } from "@/components/DuelsCard";
 import { Avatar } from "@/components/Avatar";
 import { normalizeLook, type AvatarLook } from "@/lib/avatar";
 
@@ -24,7 +25,7 @@ type Friend = {
 };
 const CODE_LENGTH = 8;
 
-/** Your code to share, add a friend by theirs, and each friend's streak, week and friend quest. */
+/** Your code to share, add a friend by theirs, duel them, and each friend's streak, week and friend quest. */
 export function FriendsClient({ code }: { code: string }) {
   const router = useRouter();
   const [friends, setFriends] = useState<Friend[] | null>(null);
@@ -78,6 +79,13 @@ export function FriendsClient({ code }: { code: string }) {
     load();
   }
 
+  async function duel(friend: Friend) {
+    setMessage(null);
+    const result = await callRewardRpc<{ ok: boolean; message: string; gems: null; duel_id: string | null }>("create_duel", { p_friend: friend.friend_id });
+    if (result.ok && result.duel_id) router.push(`/duel/${result.duel_id}`);
+    else setMessage({ ok: false, text: result.message });
+  }
+
   async function claim(friend: Friend) {
     const result = await callRewardRpc("claim_friend_quest", { p_friend: friend.friend_id, p_today: localDay() });
     if (!result.ok) {
@@ -114,6 +122,8 @@ export function FriendsClient({ code }: { code: string }) {
         </button>
       </form>
       {message && <p className={`mt-2 text-sm ${message.ok ? "text-olive" : "text-terra"}`}>{message.text}</p>}
+
+      <DuelsCard />
 
       {friends === null ? (
         <div className="mt-5 grid gap-3">
@@ -182,6 +192,9 @@ export function FriendsClient({ code }: { code: string }) {
                 <div className="mt-2 flex items-center justify-between">
                   <button onClick={() => remove(f)} className="text-xs text-muted underline">
                     Remove
+                  </button>
+                  <button onClick={() => duel(f)} className="btn-3d rounded-full border border-line bg-card px-4 py-1.5 text-sm font-semibold">
+                    ⚔️ Duel
                   </button>
                   {players.has(f.friend_id) && (
                     <Link href={`/players/${players.get(f.friend_id)}`} className="text-sm font-semibold text-terra">

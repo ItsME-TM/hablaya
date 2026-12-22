@@ -5,10 +5,11 @@ import { isAdminEmail } from "@/lib/jobRuns";
 
 export default async function SettingsPage() {
   const { supabase, user } = await getUser();
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("daily_goal_xp, spanish_variety, voice_rate, sass, display_name")
-    .maybeSingle();
+  const [{ data: profile }, { data: privacy }] = await Promise.all([
+    supabase.from("profiles").select("daily_goal_xp, spanish_variety, voice_rate, sass, display_name").maybeSingle(),
+    // On its own: before migration 0016 there's no such column, and only this read fails.
+    supabase.from("profiles").select("hidden").maybeSingle(),
+  ]);
 
   return (
     <div>
@@ -26,6 +27,7 @@ export default async function SettingsPage() {
           voice_rate: profile?.voice_rate ?? 0.9,
           sass: profile?.sass ?? "spicy",
           display_name: profile?.display_name ?? "",
+          hidden: privacy ? privacy.hidden === true : null,
         }}
       />
       {isAdminEmail(user?.email) && (
