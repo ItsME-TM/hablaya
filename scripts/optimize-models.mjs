@@ -9,24 +9,34 @@
  * - Clips are resampled (keys that a straight line between neighbours already gives are dropped: no visible change).
  * - Geometry and clips are packed with EXT_meshopt_compression (Hero3D's loader has the decoder). Vertex data is
  *   quantized at high precision; mesh and bone names are kept, so dressing and showcase anchors still find them.
- * - Files that already use Draco (the rigged creatures, rebuilt by their own scripts) or meshopt are skipped.
+ * - Files that already use Draco (the rigged creatures, rebuilt by their own scripts) or meshopt are skipped, except
+ *   Draco creatures with more than MAX_TRIANGLES: those are reduced to SIMPLIFIED_TRIANGLES (rig, clips and textures
+ *   stay) and packed with Draco again.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { dedup, meshopt, prune, resample } from "@gltf-transform/functions";
-import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { dedup, draco, meshopt, prune, resample, simplify, weld } from "@gltf-transform/functions";
+import draco3d from "draco3dgltf";
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 
 const ROOT = path.resolve(import.meta.dirname, "..", "public", "models");
 const ANIMATION_PACKS = new Set(["animations.glb", "animations-movement.glb"]);
-const SKIP_EXTENSIONS = ["KHR_draco_mesh_compression", "EXT_meshopt_compression"];
+const DRACO = "KHR_draco_mesh_compression";
+const MESHOPT = "EXT_meshopt_compression";
+/** More triangles than this can't be seen on a phone and only cost battery and frames. */
+const MAX_TRIANGLES = 40_000;
+const SIMPLIFIED_TRIANGLES = 24_000;
+/** How far the surface may move while simplifying (share of the model's size). */
+const SIMPLIFY_ERROR = 0.004;
 
-await MeshoptDecoder.ready;
-await MeshoptEncoder.ready;
+await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
   "meshopt.decoder": MeshoptDecoder,
   "meshopt.encoder": MeshoptEncoder,
+  "draco3d.decoder": await draco3d.createDecoderModule(),
+  "draco3d.encoder": await draco3d.createEncoderModule(),
 });
 
 const files =
@@ -38,17 +48,24 @@ const files =
           .map((name) => path.join(ROOT, folder, name)),
       );
 
-/** The extensions a .glb uses, read from its JSON chunk (without decoding it). */
-function extensionsUsed(file) {
+/** What a .glb holds, read from its JSON chunk (without decoding it). */
+function describe(file) {
   const data = readFileSync(file);
   const length = data.readUInt32LE(12);
-  return JSON.parse(data.subarray(20, 20 + length).toString("utf8")).extensionsUsed ?? [];
+  const json = JSON.parse(data.subarray(20, 20 + length).toString("utf8"));
+  const primitives = (json.meshes ?? []).flatMap((mesh) => mesh.primitives);
+  return {
+    extensions: json.extensionsUsed ?? [],
+    triangles: primitives.reduce((sum, p) => sum + (p.indices === undefined ? 0 : json.accessors[p.indices].count / 3), 0),
+  };
 }
 
 let before = 0;
 let after = 0;
 for (const file of files) {
-  if (extensionsUsed(file).some((name) => SKIP_EXTENSIONS.includes(name))) {
+  const { extensions, triangles } = describe(file);
+  const heavy = extensions.includes(DRACO) && triangles > MAX_TRIANGLES;
+  if (extensions.includes(MESHOPT) || (extensions.includes(DRACO) && !heavy)) {
     console.log(`skip  ${path.relative(ROOT, file)} (already compressed)`);
     continue;
   }
@@ -61,12 +78,15 @@ for (const file of files) {
       node.setSkin(null);
     }
   }
+  if (heavy) {
+    await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: SIMPLIFIED_TRIANGLES / triangles, error: SIMPLIFY_ERROR }));
+  }
   await document.transform(
     dedup(),
     resample(),
     // Keep empty leaf nodes: bones and gear sockets with nothing under them are still looked up by name.
     prune({ keepLeaves: true, keepAttributes: true }),
-    meshopt({ encoder: MeshoptEncoder, level: "medium" }),
+    heavy ? draco() : meshopt({ encoder: MeshoptEncoder, level: "medium" }),
   );
   const bytes = await io.writeBinary(document);
   await io.write(file, document);

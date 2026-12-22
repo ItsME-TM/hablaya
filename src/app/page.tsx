@@ -194,6 +194,15 @@ export default async function Home() {
         </Link>
       )}
 
+      <Link href="/ranks" className="more-link card mt-4 flex items-center gap-3 p-4">
+        <span className="text-3xl">🏅</span>
+        <div className="flex-1">
+          <p className="font-semibold">Rank board</p>
+          <p className="text-sm text-muted">See everyone&apos;s profile, models and collection</p>
+        </div>
+        <span className="more-arrow text-muted">›</span>
+      </Link>
+
       <DailyQuests chestReady={engagementReady} />
 
       {engagementReady && (

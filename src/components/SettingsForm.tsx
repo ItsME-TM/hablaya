@@ -12,7 +12,7 @@ import { Toast } from "@/components/Motion";
 
 type Settings = { daily_goal_xp: number; spanish_variety: string; voice_rate: number; sass: string; display_name: string };
 
-/** Longest name shown in leagues. */
+/** Longest name shown to others. */
 const MAX_NAME_LENGTH = 24;
 
 const VARIETIES = [
@@ -186,7 +186,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         <ReminderSettings />
       </Group>
 
-      <Group title="Name in leagues">
+      <Group title="Name others see">
         <form
           className="flex gap-2"
           onSubmit={(e) => {
@@ -204,7 +204,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
           />
           <button className="btn-3d rounded-2xl bg-terra px-4 font-semibold text-white">Save</button>
         </form>
-        <p className="mt-1 text-xs text-muted">Other learners in your weekly league see this name and your weekly XP.</p>
+        <p className="mt-1 text-xs text-muted">Every learner sees this name on the rank board and on your public profile, with your XP, streak, badges, models and purchases. Your email is never shown.</p>
       </Group>
 
       <Group title="Profe Lola's attitude">
