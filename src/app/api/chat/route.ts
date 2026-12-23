@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/supabase/server";
+import { countAiRequest } from "@/lib/aiLimit";
 import { aiErrorMessage, chat, chatStream } from "@/lib/openrouter";
 import { geminiChat, geminiStream, hasGemini } from "@/lib/gemini";
 import { SCENARIOS, TUTOR } from "@/data/lessons";
@@ -108,6 +109,12 @@ export async function POST(req: Request) {
   const recent = { mistakes: int(body.mistakes, 0, 3, 0), clean: int(body.clean, 0, 3, 0) };
   const level = adjustLevel(base, recent);
   const opening = history.length === 1 && history[0].role === "user" && history[0].content === START;
+
+  // The opening line is written, not AI, so only real replies count toward the daily AI limit.
+  if (!opening) {
+    const ai = await countAiRequest(supabase, user);
+    if (!ai.allowed) return NextResponse.json({ error: ai.error }, { status: 429 });
+  }
 
   // Everything that stays the same for the whole conversation comes first and the level (which can change
   // between turns) last, so providers that cache a repeated prompt start can reuse it and answer sooner.

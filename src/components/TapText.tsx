@@ -5,7 +5,7 @@ import { splitWords } from "@/lib/splitWords";
 import { speak } from "@/lib/speech";
 import type { WordMeaning } from "@/lib/wordLookup";
 
-type Lookup = { state: "loading" } | { state: "failed" } | { state: "found"; result: WordMeaning };
+type Lookup = { state: "loading" } | { state: "failed"; why?: string } | { state: "found"; result: WordMeaning };
 type SaveState = "idle" | "saving" | "added" | "already" | "failed";
 
 /** Longest piece of the text sent along when the AI is asked (api/word accepts 400). */
@@ -22,6 +22,8 @@ function sentenceAround(text: string, at: number): string {
   return sentence.length <= MAX_CONTEXT ? sentence : text.slice(at, at + MAX_CONTEXT).trim();
 }
 
+class LimitError extends Error {}
+
 async function findMeaning(word: string, sentence: string): Promise<WordMeaning | null> {
   const { lookupWord } = await import("@/lib/wordLookup");
   const known = lookupWord(word);
@@ -34,6 +36,11 @@ async function findMeaning(word: string, sentence: string): Promise<WordMeaning 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ word, sentence }),
   });
+  if (res.status === 429) {
+    // Daily AI limit reached: show the server's message instead of a bare "couldn't look that up".
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new LimitError(data?.error || "Today's AI requests are used up.");
+  }
   if (!res.ok) return null;
   const result = (await res.json()) as WordMeaning;
   asked.set(key, result);
@@ -54,10 +61,14 @@ export function TapText({ text }: { text: string }) {
     setWord(tapped);
     setSave("idle");
     setLookup({ state: "loading" });
-    const result = await findMeaning(tapped.text, sentenceAround(text, tapped.start)).catch(() => null);
+    let why: string | undefined;
+    const result = await findMeaning(tapped.text, sentenceAround(text, tapped.start)).catch((err: unknown) => {
+      if (err instanceof LimitError) why = err.message;
+      return null;
+    });
     setWord((current) => {
       // Another word may have been tapped while this one was being looked up.
-      if (current === tapped) setLookup(result ? { state: "found", result } : { state: "failed" });
+      if (current === tapped) setLookup(result ? { state: "found", result } : { state: "failed", why });
       return current;
     });
   }
@@ -111,10 +122,14 @@ export function TapText({ text }: { text: string }) {
             {lookup.state === "loading" && <div className="skeleton mt-4 h-7 w-48" aria-label="Looking it up" />}
             {lookup.state === "failed" && (
               <p className="mt-4 text-sm text-muted">
-                Couldn&apos;t look that up.{" "}
-                <button onClick={() => open({ ...word })} className="font-semibold text-terra">
-                  Try again
-                </button>
+                {lookup.why ?? (
+                  <>
+                    Couldn&apos;t look that up.{" "}
+                    <button onClick={() => open({ ...word })} className="font-semibold text-terra">
+                      Try again
+                    </button>
+                  </>
+                )}
               </p>
             )}
             {lookup.state === "found" && (

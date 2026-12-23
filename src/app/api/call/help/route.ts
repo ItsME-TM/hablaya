@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/supabase/server";
+import { countAiRequest } from "@/lib/aiLimit";
 import { SCENARIOS, TUTOR } from "@/data/lessons";
 import { HELP_DEFAULTS, HELP_MAX_CHARS, buildHelpPrompt, cleanHelpLines, parseHelp, type CallHelp } from "@/lib/callConfig";
 import { int, readJson, str } from "@/lib/validate";
@@ -12,7 +13,7 @@ import type { TalkLevel } from "@/lib/talkLevel";
  * already used for voice input) if Gemini is busy or missing. Nothing is saved.
  */
 export async function POST(req: Request) {
-  const { user } = await getUser();
+  const { supabase, user } = await getUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
 
   const body = await readJson(req);
@@ -20,6 +21,9 @@ export async function POST(req: Request) {
   if (!latest) return NextResponse.json({ error: "Nothing to translate." }, { status: 400 });
   const scenario = SCENARIOS.find((s) => s.id === body?.scenarioId) ?? SCENARIOS[0];
   const level = int(body?.level, 1, 5, 2) as TalkLevel;
+  const ai = await countAiRequest(supabase, user);
+  if (!ai.allowed) return NextResponse.json({ error: ai.error }, { status: 429 });
+
   const { system, user: prompt } = buildHelpPrompt({
     tutorName: TUTOR.name,
     scenePrompt: scenario.prompt,

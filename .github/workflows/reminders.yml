@@ -1,11 +1,14 @@
 name: Practice reminders
 
-# Every hour (at :07, off the busy :00 mark), ask the app to send reminders that are due in that hour.
+# Twice an hour (at :07 and :37, off the busy :00 mark), ask the app to send reminders that are due. GitHub often
+# skips scheduled runs, so the second time gives more chances; the app sends each reminder once a day, and one
+# whose hour was skipped goes out at the next run that day (see src/lib/reminderSchedule.ts).
 # Needs repository secrets: APP_URL (e.g. https://your-app.vercel.app) and REMINDER_CRON_SECRET
 # (the same value as the app's REMINDER_CRON_SECRET env var). Without them the job just says so and stops.
 on:
   schedule:
     - cron: "7 * * * *"
+    - cron: "37 * * * *"
   workflow_dispatch:
 
 jobs:

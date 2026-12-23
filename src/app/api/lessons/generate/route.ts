@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/supabase/server";
+import { countAiRequest } from "@/lib/aiLimit";
 import { aiErrorMessage, chat, extractJson } from "@/lib/openrouter";
 import { awardBadges } from "@/lib/awards";
 import { readJson } from "@/lib/validate";
@@ -15,6 +16,9 @@ export async function POST(req: Request) {
   const body = await readJson(req);
   const clean = typeof body?.topic === "string" ? body.topic.trim().slice(0, 60) : "";
   if (!clean) return NextResponse.json({ error: "Give Lola a topic first." }, { status: 400 });
+
+  const ai = await countAiRequest(supabase, user);
+  if (!ai.allowed) return NextResponse.json({ error: ai.error }, { status: 429 });
 
   // Work in a couple of the words the learner is practising (from the daily learning job, or their weakest).
   const focus = await loadLearnerContext(supabase, user.id).catch(() => null);
