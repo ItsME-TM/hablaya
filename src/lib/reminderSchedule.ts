@@ -26,11 +26,22 @@ export function localClock(timeZone: string, now = new Date()): LocalClock {
   return { hour: Number(get("hour")) % 24, day: `${get("year")}-${get("month")}-${get("day")}` };
 }
 
-/** A reminder goes out once a day, in the chosen local hour, and only if the learner hasn't practised yet. */
+/**
+ * Latest local hour a late reminder may still go out (22 = up to 22:59). GitHub runs the "hourly" job only a few
+ * times a day, so a reminder whose hour was skipped goes out at the next run that day instead of not at all,
+ * but never late at night.
+ */
+export const LATEST_REMINDER_HOUR = 22;
+
+/**
+ * A reminder goes out once a day, at the first run from the chosen local hour on (until LATEST_REMINDER_HOUR, or
+ * in the chosen hour itself when that is later), and only if the learner hasn't practised yet.
+ */
 export function isReminderDue(sub: ReminderSubscription, clock: LocalClock, practisedToday: boolean): boolean {
   if (practisedToday) return false;
   if (sub.last_sent_day === clock.day) return false;
-  return clock.hour === sub.reminder_hour;
+  const latest = Math.max(sub.reminder_hour, LATEST_REMINDER_HOUR);
+  return clock.hour >= sub.reminder_hour && clock.hour <= latest;
 }
 
 const NO_STREAK_LINES = [

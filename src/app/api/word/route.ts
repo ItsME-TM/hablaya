@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { geminiChat, hasGemini } from "@/lib/gemini";
 import { chat, extractJson } from "@/lib/openrouter";
 import { getUser } from "@/lib/supabase/server";
+import { countAiRequest } from "@/lib/aiLimit";
 import { readJson, str } from "@/lib/validate";
 import { MAX_SENTENCE, parseWordReply, wordPrompt, type WordReply } from "@/lib/wordAi";
 import { MAX_WORD_LENGTH } from "@/lib/wordLookup";
@@ -16,7 +17,7 @@ const MAX_ANSWERS = 2000;
  * Body: word, sentence. Gemini first, then OpenRouter, like Talk.
  */
 export async function POST(req: Request) {
-  const { user } = await getUser();
+  const { supabase, user } = await getUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
 
   const body = await readJson(req);
@@ -29,6 +30,9 @@ export async function POST(req: Request) {
   const key = `${word}\n${sentence}`;
   const known = answers.get(key);
   if (known) return NextResponse.json(known);
+
+  const ai = await countAiRequest(supabase, user);
+  if (!ai.allowed) return NextResponse.json({ error: ai.error }, { status: 429 });
 
   const { system, user: prompt } = wordPrompt(word, sentence);
   const messages = [

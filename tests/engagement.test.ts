@@ -152,6 +152,18 @@ test("isReminderDue: right hour, once a day, not after practising", () => {
   assert.equal(isReminderDue({ ...sub, last_sent_day: TODAY }, clock, false), false);
 });
 
+test("isReminderDue: a skipped hour catches up later that day, but not late at night", () => {
+  const sub = { reminder_hour: 19, time_zone: "UTC", last_sent_day: null };
+  assert.equal(isReminderDue(sub, { hour: 21, day: TODAY }, false), true);
+  assert.equal(isReminderDue(sub, { hour: 22, day: TODAY }, false), true);
+  assert.equal(isReminderDue(sub, { hour: 23, day: TODAY }, false), false);
+  assert.equal(isReminderDue({ ...sub, last_sent_day: TODAY }, { hour: 21, day: TODAY }, false), false);
+  // a morning reminder whose hour GitHub skipped still goes out at the next run
+  assert.equal(isReminderDue({ ...sub, reminder_hour: 7 }, { hour: 9, day: TODAY }, false), true);
+  // a learner who chose 23:00 still gets it in that hour
+  assert.equal(isReminderDue({ ...sub, reminder_hour: 23 }, { hour: 23, day: TODAY }, false), true);
+});
+
 test("reminderMessage: talks about the streak when there is one", () => {
   assert.match(reminderMessage(12, TODAY).title, /12-day streak/);
   assert.ok(reminderMessage(0, TODAY).body.length > 0);

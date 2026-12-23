@@ -50,7 +50,7 @@ export function ReminderSettings() {
   return (
     <div className="card p-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm">{on ? `🔔 Every day at ${hourLabel(hour)}, if you haven't practised yet.` : "🔕 Off"}</p>
+        <p className="text-sm">{on ? `🔔 Every day around ${hourLabel(hour)}, if you haven't practised yet.` : "🔕 Off"}</p>
         <button
           onClick={() => (on ? turnOff() : turnOn(DEFAULT_REMINDER_HOUR))}
           disabled={busy || hour === undefined}

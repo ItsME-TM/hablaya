@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/supabase/server";
+import { countAiRequest } from "@/lib/aiLimit";
 import { SCENARIOS, TUTOR } from "@/data/lessons";
 import { missionFor } from "@/data/missions";
 import { loadLearnerContext } from "@/lib/learnerContext";
@@ -20,6 +21,9 @@ export async function POST(req: Request) {
   if (!key) {
     return NextResponse.json({ error: "Live calls need GEMINI_API_KEY in Vercel. Add it, then redeploy." }, { status: 501 });
   }
+
+  const ai = await countAiRequest(supabase, user);
+  if (!ai.allowed) return NextResponse.json({ error: ai.error }, { status: 429 });
 
   const body = await readJson(req);
   const scenario = SCENARIOS.find((s) => s.id === body?.scenarioId) ?? SCENARIOS[0];
