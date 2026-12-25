@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/supabase/server";
 import { normalize, scoreAttempt, PASS_SCORE } from "@/lib/score";
-import { XP } from "@/lib/progress";
+import { answerXp, MAX_ANSWERS } from "@/lib/answerXp";
 import { recordActivity, safeDay } from "@/lib/awards";
 import { oneOf, optStr, readJson, str } from "@/lib/validate";
 
@@ -11,7 +11,7 @@ const PRACTICES = ["learn", "review", "placement", "legendary", "jump"] as const
 
 /**
  * Saves an attempt and updates the word's spaced-repetition schedule (one locked DB call),
- * adds XP and, in lessons, takes a heart on a miss.
+ * adds XP (up to a daily limit, see answerXp.ts) and, in lessons, takes a heart on a miss.
  * Body: term, translation, transcript, lessonSlug?, mode?, exact? (choose/tiles must match exactly),
  * practice? ("learn" costs hearts), day? (browser's local YYYY-MM-DD).
  */
@@ -34,6 +34,16 @@ export async function POST(req: Request) {
   if (body.exact === true && normalize(term) !== normalize(transcript)) score = Math.min(score, 60);
   const passed = score >= PASS_SCORE;
 
+  // Read before saving, so this answer isn't counted among the earlier ones. If it fails, the answer still earns.
+  const { data: earlier } = await supabase
+    .from("attempts")
+    .select("target")
+    .gte("score", PASS_SCORE)
+    .neq("mode", "game")
+    .gte("created_at", new Date(Date.now() - 864e5).toISOString())
+    .limit(MAX_ANSWERS);
+  const xp = answerXp(passed, term, (earlier ?? []).map((a) => a.target as string));
+
   const { data: saved, error } = await supabase.rpc("record_word_attempt", {
     p_term: term,
     p_translation: translation,
@@ -47,7 +57,7 @@ export async function POST(req: Request) {
 
   const loseHeart = !passed && practice === "learn";
   const [, hearts] = await Promise.all([
-    recordActivity(supabase, safeDay(body.day), passed ? XP.correct : XP.tried),
+    recordActivity(supabase, safeDay(body.day), xp),
     loseHeart ? supabase.rpc("change_hearts", { p_delta: -1 }).then((r) => (r.data as number | null) ?? null) : Promise.resolve(null),
   ]);
 

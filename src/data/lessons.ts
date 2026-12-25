@@ -60,6 +60,19 @@ export function poolFor(slug: string) {
   return SECTION_ITEMS[(SECTION_OF.get(slug) ?? 1) - 1];
 }
 
+/** Enough phrases for varied wrong answers without sending a whole section to the browser. */
+const LESSON_POOL_SIZE = 60;
+
+/**
+ * An even spread of phrases from the lesson's section, for its wrong answers and extra tiles. Picked on the
+ * server and sent with the page, so the browser doesn't download every lesson to run one.
+ */
+export function lessonPool(slug: string) {
+  const all = poolFor(slug).filter((i) => i.lessonSlug !== slug);
+  const step = Math.max(1, all.length / LESSON_POOL_SIZE);
+  return Array.from({ length: Math.min(LESSON_POOL_SIZE, all.length) }, (_, n) => all[Math.floor(n * step)]).map(({ es, en, lessonSlug }) => ({ es, en, lessonSlug }));
+}
+
 /** The Talk tutor's personality. Used in the system prompt for every scenario. */
 export const TUTOR = {
   name: "Profe Lola",
