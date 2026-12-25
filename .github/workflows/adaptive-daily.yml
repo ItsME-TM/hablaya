@@ -1,9 +1,9 @@
 name: Daily learning job
 
-# Once a day, ask the app to record each learner's progress for the day, turn Talk and call mistakes into
+# Every 3 days, ask the app to record each learner's progress for the day, turn Talk and call mistakes into
 # Review cards, set Lola's level and focus words, and tidy old data (api/adaptive/daily).
-# 00:20 UTC is 05:50 in Colombo: the UTC day has just ended, and Lola is up to date before the morning.
-# GitHub sometimes skips or delays scheduled runs; the app catches up on up to 7 missed days by itself,
+# 00:20 UTC is 05:50 in Colombo, on the 1st, 4th, 7th ... of each month (every 3 days, to save Actions minutes).
+# Each run does every day not done yet: the app catches up on up to 7 missed days by itself,
 # and you can run it by hand from the Actions tab (optionally for one day).
 #
 # Needs repository secrets: APP_URL (e.g. https://your-app.vercel.app) and ADAPTIVE_CRON_SECRET (the same
@@ -11,7 +11,7 @@ name: Daily learning job
 # Without them the job just says so and stops.
 on:
   schedule:
-    - cron: "20 0 * * *"
+    - cron: "20 0 */3 * *"
   workflow_dispatch:
     inputs:
       day:

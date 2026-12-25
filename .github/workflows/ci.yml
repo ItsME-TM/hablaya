@@ -1,8 +1,15 @@
 name: CI
 
+# Runs once per change: on pull requests, and on pushes to main (merges).
+# A new push to the same PR cancels the run still going for the older one.
 on:
   push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
