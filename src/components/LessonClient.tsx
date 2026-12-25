@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import { poolFor, type Lesson } from "@/data/lessons";
-import { getLesson } from "@/lib/lessonSource";
+import type { Lesson, lessonPool } from "@/data/lessons";
+import { getAiLesson } from "@/lib/aiLesson";
 import { buildLegendaryExercises, buildLessonExercises, lessonMode, type Exercise } from "@/lib/exercises";
 import { LEGENDARY_CROWNS, LEGENDARY_LIVES, xpMultiplier } from "@/lib/rewards";
 import { currentHearts } from "@/lib/progress";
@@ -22,7 +22,7 @@ type Me = { hearts: number; heartsNextAt: number | null; sass: Sass; crowns: num
  */
 const MODE_LABEL = { learn: "", practice: " · Practice", challenge: " · Challenge" } as const;
 
-export function LessonClient({ slug, starter }: { slug: string; starter: Lesson | null }) {
+export function LessonClient({ slug, starter, pool: others }: { slug: string; starter: Lesson | null; pool: ReturnType<typeof lessonPool> }) {
   const [lesson, setLesson] = useState<Lesson | null>(starter);
   const [missing, setMissing] = useState(false);
   const [exercises, setExercises] = useState<Exercise[] | null>(null);
@@ -53,7 +53,7 @@ export function LessonClient({ slug, starter }: { slug: string; starter: Lesson 
       });
 
     if (!starter) {
-      getLesson(supabase, slug).then((l) => {
+      getAiLesson(supabase, slug).then((l) => {
         if (cancelled) return;
         if (l) setLesson(l);
         else setMissing(true);
@@ -84,9 +84,9 @@ export function LessonClient({ slug, starter }: { slug: string; starter: Lesson 
   useEffect(() => {
     if (!lesson || crowns === null) return;
     const items = lesson.items.map((i) => ({ ...i, lessonSlug: lesson.slug }));
-    const pool = [...items, ...poolFor(lesson.slug)];
+    const pool = [...items, ...others];
     setExercises(legendary ? buildLegendaryExercises(items, pool) : buildLessonExercises(items, pool, crowns));
-  }, [lesson, crowns, legendary]);
+  }, [lesson, crowns, legendary, others]);
 
   if (missing) {
     return (

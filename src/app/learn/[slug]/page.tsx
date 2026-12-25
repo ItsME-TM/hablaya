@@ -1,4 +1,4 @@
-import { LESSONS } from "@/data/lessons";
+import { LESSONS, lessonPool } from "@/data/lessons";
 import { LessonClient } from "@/components/LessonClient";
 
 /**
@@ -15,5 +15,5 @@ export function generateStaticParams() {
 export default async function LessonPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const starter = LESSONS.find((l) => l.slug === slug) ?? null;
-  return <LessonClient slug={slug} starter={starter} />;
+  return <LessonClient slug={slug} starter={starter} pool={lessonPool(slug)} />;
 }

@@ -1,3 +1,4 @@
+import { LESSONS, lessonPool, sectionOf } from "../src/data/lessons.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -113,4 +114,14 @@ test("placement: two questions per lesson, tagged with the lesson slug", () => {
     assert.ok(e.kind === "choose" || e.kind === "tiles");
     if (e.kind === "choose" || e.kind === "tiles") assert.ok(e.item.lessonSlug === "a" || e.item.lessonSlug === "b");
   }
+});
+
+test("lesson pool: enough phrases of the same level, none from the lesson itself, no notes sent", () => {
+  for (const lesson of LESSONS) {
+    const pool = lessonPool(lesson.slug);
+    assert.ok(pool.length >= 30 && pool.length <= 60, `${lesson.slug}: ${pool.length}`);
+    assert.ok(pool.every((i) => i.lessonSlug !== lesson.slug && sectionOf(i.lessonSlug) === sectionOf(lesson.slug)), lesson.slug);
+    assert.deepEqual(Object.keys(pool[0]).sort(), ["en", "es", "lessonSlug"]);
+  }
+  assert.ok(lessonPool("an-ai-lesson").length > 0, "AI lessons use the first section");
 });

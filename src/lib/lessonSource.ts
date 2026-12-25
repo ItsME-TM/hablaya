@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { LESSONS, type Lesson } from "@/data/lessons";
+import { getAiLesson } from "@/lib/aiLesson";
 
 // Works with the server client and the browser client (row-level security applies either way).
 type Supabase = SupabaseClient;
@@ -22,22 +23,7 @@ export async function getAiLessons(supabase: Supabase): Promise<Lesson[]> {
 
 /** Finds a starter lesson, or one of the learner's AI lessons. */
 export async function getLesson(supabase: Supabase, slug: string): Promise<Lesson | null> {
-  const starter = LESSONS.find((l) => l.slug === slug);
-  if (starter) return starter;
-  const { data } = await supabase
-    .from("lessons")
-    .select("slug, title, emoji, lesson_items(es, en, note, position)")
-    .eq("slug", slug)
-    .maybeSingle();
-  if (!data) return null;
-  return {
-    slug: data.slug,
-    title: data.title,
-    emoji: data.emoji || "✨",
-    items: [...((data.lesson_items as { es: string; en: string; note: string | null; position: number }[]) ?? [])]
-      .sort((a, b) => a.position - b.position)
-      .map((i) => ({ es: i.es, en: i.en, note: i.note ?? undefined })),
-  };
+  return LESSONS.find((l) => l.slug === slug) ?? getAiLesson(supabase, slug);
 }
 
 /** Hearts and Lola's sass level for the drill screens. */
